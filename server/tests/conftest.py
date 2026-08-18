@@ -1,0 +1,56 @@
+from collections.abc import AsyncGenerator
+
+import asyncpg
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+
+from config import settings
+from db.migrate import run_migrations
+
+
+def _admin_url() -> str:
+    return settings.database_url.rsplit("/", 1)[0] + "/postgres"
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def setup_db():
+    test_url = settings.database_url.rsplit("/", 1)[0] + "/ourhub_test"
+    admin_conn = await asyncpg.connect(_admin_url())
+    try:
+        await admin_conn.execute("DROP DATABASE IF EXISTS ourhub_test")
+        await admin_conn.execute("CREATE DATABASE ourhub_test")
+    finally:
+        await admin_conn.close()
+
+    import database
+    database.pool = await asyncpg.create_pool(test_url)
+    await run_migrations(database.pool)
+    yield
+    await database.pool.close()
+    admin_conn = await asyncpg.connect(_admin_url())
+    await admin_conn.execute("DROP DATABASE IF EXISTS ourhub_test")
+    await admin_conn.close()
+
+
+@pytest_asyncio.fixture
+async def client() -> AsyncGenerator[AsyncClient, None]:
+    from main import app
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        yield ac
+
+
+@pytest_asyncio.fixture
+async def db() -> AsyncGenerator[asyncpg.Connection, None]:
+    import database
+    async with database.pool.acquire() as conn:
+        yield conn
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def clean_tables(db: asyncpg.Connection):
+    yield
+    await db.execute("DELETE FROM couple_members")
+    await db.execute("DELETE FROM couples")
+    await db.execute("DELETE FROM users")
