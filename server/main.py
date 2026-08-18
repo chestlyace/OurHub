@@ -1,9 +1,31 @@
-# Minimal main.py stub for testing
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from auth.router import auth_router
 from couples.router import couples_router
+from database import init_pool, close_pool
+from db.migrate import run_migrations
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    pool = await init_pool()
+    await run_migrations(pool)
+    yield
+    await close_pool()
+
+
+app = FastAPI(lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(auth_router)
 app.include_router(couples_router)
