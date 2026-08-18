@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ourhub
+      POSTGRES_DB: ourhub
+      POSTGRES_PASSWORD: ourhub_dev
+    volumes:
+      - ourhub_data:/var/lib/postgresql/data
+
+volumes:
+  ourhub_data:
