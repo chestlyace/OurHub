@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from fastapi import Header, HTTPException
 from jose import jwt
 from passlib.context import CryptContext
 
@@ -32,9 +33,8 @@ def decode_token(token: str) -> dict:
     return jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
 
 
-async def get_current_user(authorization: str) -> int:
-    from fastapi import HTTPException
-    if not authorization.startswith("Bearer "):
+async def get_current_user(authorization: str | None = Header(None)) -> int:
+    if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid authorization header")
     token = authorization[7:]
     try:
