@@ -43,6 +43,7 @@ class CoupleResponse(BaseModel):
     id: int
     invite_code: str
     accent_color: str
+    pin_hash: str
     created_at: datetime
 
 

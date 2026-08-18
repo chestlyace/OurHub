@@ -27,6 +27,7 @@ def _row_to_couple_response(row) -> CoupleResponse:
         id=row["id"],
         invite_code=row["invite_code"],
         accent_color=row["accent_color"],
+        pin_hash=row["pin_hash"],
         created_at=row["created_at"],
     )
 
@@ -40,7 +41,7 @@ async def create_couple(
     invite_code = _generate_invite_code()
 
     couple_row = await db.fetchrow(
-        "INSERT INTO couples (invite_code, accent_color, pin_hash) VALUES ($1, $2, $3) RETURNING id, invite_code, accent_color, created_at",
+        "INSERT INTO couples (invite_code, accent_color, pin_hash) VALUES ($1, $2, $3) RETURNING id, invite_code, accent_color, pin_hash, created_at",
         invite_code,
         body.accent_color,
         body.pin_hash,
@@ -64,7 +65,7 @@ async def join_couple(
     db: asyncpg.Connection = Depends(get_db),
 ):
     couple_row = await db.fetchrow(
-        "SELECT id, invite_code, accent_color, created_at FROM couples WHERE invite_code = $1",
+        "SELECT id, invite_code, accent_color, pin_hash, created_at FROM couples WHERE invite_code = $1",
         body.invite_code.upper(),
     )
     if not couple_row:
@@ -101,7 +102,7 @@ async def get_my_couple(
         raise HTTPException(status_code=404, detail="Not part of a couple")
 
     couple_row = await db.fetchrow(
-        "SELECT id, invite_code, accent_color, created_at FROM couples WHERE id = $1",
+        "SELECT id, invite_code, accent_color, pin_hash, created_at FROM couples WHERE id = $1",
         member_row["couple_id"],
     )
     if not couple_row:
