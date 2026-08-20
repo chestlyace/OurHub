@@ -258,3 +258,70 @@ async def test_partner_can_read_entries(client):
     assert resp.status_code == 200
     assert resp.json()["total"] == 1
     assert resp.json()["entries"][0]["text"] == "Shared journal"
+
+
+async def test_streak_no_entries(client):
+    token1 = await _register_and_get_token(client, "streak0a@c.com")
+    couple = await _create_couple(client, token1)
+    token2 = await _register_and_get_token(client, "streak0b@c.com")
+    await _join_couple(client, token2, couple["invite_code"])
+
+    resp = await client.get(
+        "/journal/streak",
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
+
+
+async def test_streak_both_partners_post_today(client):
+    token1 = await _register_and_get_token(client, "streak1a@c.com")
+    couple = await _create_couple(client, token1)
+    token2 = await _register_and_get_token(client, "streak1b@c.com")
+    await _join_couple(client, token2, couple["invite_code"])
+
+    # Both post today
+    await client.post(
+        "/journal/entries",
+        json={"text": "Alice today"},
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+    await client.post(
+        "/journal/entries",
+        json={"text": "Bob today"},
+        headers={"Authorization": f"Bearer {token2}"},
+    )
+
+    resp = await client.get(
+        "/journal/streak",
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] >= 1
+    assert data["longest_streak"] >= 1
+
+
+async def test_streak_only_one_partner(client):
+    token1 = await _register_and_get_token(client, "streak2a@c.com")
+    couple = await _create_couple(client, token1)
+    token2 = await _register_and_get_token(client, "streak2b@c.com")
+    await _join_couple(client, token2, couple["invite_code"])
+
+    # Only one partner posts
+    await client.post(
+        "/journal/entries",
+        json={"text": "Only Alice"},
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+
+    resp = await client.get(
+        "/journal/streak",
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
