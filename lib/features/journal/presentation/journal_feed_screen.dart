@@ -165,9 +165,7 @@ class JournalFeedScreen extends ConsumerWidget {
                                   },
                                 ),
                               ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: 120),
-                              ),
+                              const SizedBox(height: 120),
                             ]),
                           ),
                         ),

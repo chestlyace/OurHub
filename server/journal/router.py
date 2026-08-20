@@ -286,7 +286,6 @@ async def media_sign(
     )
 
 
-@journal_router.websocket("/ws/journal")
 async def ws_journal(websocket: WebSocket, token: str = Query(...)):
     try:
         payload = decode_token(token)
@@ -312,7 +311,7 @@ async def ws_journal(websocket: WebSocket, token: str = Query(...)):
             try:
                 data = json.loads(payload)
                 if data.get("couple_id") == couple_id:
-                    await websocket.send_json({"event": "new_entry", "entry_id": data["id"]})
+                    await websocket.send_json({"type": "new_entry", "entry_id": data["id"], "author_id": data.get("author_id"), "created_at": data.get("created_at")})
             except Exception:
                 pass
 
