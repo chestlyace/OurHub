@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ourhub/features/journal/data/journal_providers.dart';
 import 'package:ourhub/features/journal/data/journal_repository.dart';
 import 'package:ourhub/features/journal/presentation/filter_journal_sheet.dart';
@@ -181,7 +182,7 @@ class JournalFeedScreen extends ConsumerWidget {
             right: 20,
             child: NeuButton(
               onTap: () {
-                Navigator.of(context).pushNamed('/journal/new');
+                context.push('/journal/new');
               },
               size: 56,
               color: NeuColors.primary,
