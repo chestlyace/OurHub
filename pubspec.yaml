@@ -50,6 +50,9 @@ dependencies:
   crypto: ^3.0.3
   web_socket_channel: ^3.0.3
 
+  image_picker: ^1.1.2
+  cloudinary_public: ^0.23.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
