@@ -1,13 +1,14 @@
 import hashlib
+import json
 import time
 from datetime import datetime, timezone, date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 import asyncpg
 
-from auth.security import get_current_user
+from auth.security import decode_token, get_current_user
 from config import settings
-from database import get_db
+from database import get_db, pool
 from models import (
     CreateJournalEntryRequest,
     JournalEntryResponse,
@@ -283,3 +284,44 @@ async def media_sign(
         api_key=settings.cloudinary_api_key,
         cloud_name=settings.cloudinary_cloud_name,
     )
+
+
+@journal_router.websocket("/ws/journal")
+async def ws_journal(websocket: WebSocket, token: str = Query(...)):
+    try:
+        payload = decode_token(token)
+        user_id = int(payload["sub"])
+    except Exception:
+        await websocket.close(code=4001, reason="Invalid token")
+        return
+
+    async with pool.acquire() as db:
+        row = await db.fetchrow(
+            "SELECT couple_id FROM couple_members WHERE user_id = $1",
+            user_id,
+        )
+        if not row:
+            await websocket.close(code=4004, reason="Not part of a couple")
+            return
+        couple_id = row["couple_id"]
+
+    await websocket.accept()
+
+    async with pool.acquire() as listener_conn:
+        async def _on_notify(_conn, _pid, _channel, payload):
+            try:
+                data = json.loads(payload)
+                if data.get("couple_id") == couple_id:
+                    await websocket.send_json({"event": "new_entry", "entry_id": data["id"]})
+            except Exception:
+                pass
+
+        await listener_conn.add_listener("journal_entry", _on_notify)
+
+        try:
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await listener_conn.remove_listener("journal_entry", _on_notify)
