@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/journal_entry.dart';
 import 'journal_repository.dart';
-// TODO(Task 10): import 'journal_realtime_service.dart';
+import 'journal_realtime_service.dart';
 
 final journalFilterProvider = StateProvider<JournalFilter>((ref) {
   return const JournalFilter();
@@ -22,7 +22,20 @@ final journalFeedProvider =
         notifier.applyFilter(next);
       }
     });
-    // TODO(Task 10): listen to journalRealtimeProvider for new entries
+    ref.listen<AsyncValue<JournalRealtimeEvent>>(journalRealtimeProvider,
+        (prev, next) {
+      next.whenData((event) async {
+        if (event.type == 'new_entry') {
+          try {
+            final repo = ref.read(journalRepositoryProvider);
+            final entry = await repo.getEntry(event.entryId);
+            notifier.prependEntry(entry);
+          } catch (_) {
+            // Entry fetch failed; will be included in next refresh
+          }
+        }
+      });
+    });
     return notifier;
   },
 );
