@@ -304,6 +304,38 @@ async def test_streak_both_partners_post_today(client):
     assert data["longest_streak"] >= 1
 
 
+async def test_media_sign(client):
+    token = await _register_and_get_token(client, "media_sign@c.com")
+    await _create_couple(client, token)
+
+    resp = await client.post(
+        "/journal/media/sign",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "signature" in data
+    assert "timestamp" in data
+    assert "api_key" in data
+    assert "cloud_name" in data
+    assert isinstance(data["signature"], str)
+    assert isinstance(data["timestamp"], int)
+
+
+async def test_media_sign_requires_couple(client):
+    token = await _register_and_get_token(client, "signlonely@c.com")
+    resp = await client.post(
+        "/journal/media/sign",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 404
+
+
+async def test_media_sign_requires_auth(client):
+    resp = await client.post("/journal/media/sign")
+    assert resp.status_code == 401
+
+
 async def test_streak_only_one_partner(client):
     token1 = await _register_and_get_token(client, "streak2a@c.com")
     couple = await _create_couple(client, token1)

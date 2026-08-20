@@ -1,15 +1,19 @@
+import hashlib
+import time
 from datetime import datetime, timezone, date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 import asyncpg
 
 from auth.security import get_current_user
+from config import settings
 from database import get_db
 from models import (
     CreateJournalEntryRequest,
     JournalEntryResponse,
     JournalListResponse,
     JournalStreakResponse,
+    MediaSignResponse,
 )
 
 journal_router = APIRouter(prefix="/journal", tags=["journal"])
@@ -260,3 +264,22 @@ async def delete_entry(
         raise HTTPException(status_code=403, detail="Can only delete your own entries")
 
     await db.execute("DELETE FROM journal_entries WHERE id = $1", entry_id)
+
+
+@journal_router.post("/media/sign", response_model=MediaSignResponse)
+async def media_sign(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    await _get_couple_id(db, user_id)
+
+    timestamp = int(time.time())
+    to_sign = f"timestamp={timestamp}{settings.cloudinary_api_secret}"
+    signature = hashlib.sha1(to_sign.encode()).hexdigest()
+
+    return MediaSignResponse(
+        signature=signature,
+        timestamp=timestamp,
+        api_key=settings.cloudinary_api_key,
+        cloud_name=settings.cloudinary_cloud_name,
+    )
