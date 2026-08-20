@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+import os
 
 import asyncpg
 import pytest
@@ -10,7 +11,8 @@ from db.migrate import run_migrations
 
 
 def _admin_url() -> str:
-    return settings.database_url.rsplit("/", 1)[0] + "/postgres"
+    password = os.environ.get("POSTGRES_PASSWORD", "pwd$4$Postgres")
+    return f"postgresql://postgres:{password}@localhost:5432/postgres"
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
@@ -18,8 +20,8 @@ async def setup_db():
     test_url = settings.database_url.rsplit("/", 1)[0] + "/ourhub_test"
     admin_conn = await asyncpg.connect(_admin_url())
     try:
-        await admin_conn.execute("DROP DATABASE IF EXISTS ourhub_test")
-        await admin_conn.execute("CREATE DATABASE ourhub_test")
+        await admin_conn.execute("DROP DATABASE IF EXISTS ourhub_test WITH (FORCE)")
+        await admin_conn.execute("CREATE DATABASE ourhub_test OWNER ourhub")
     finally:
         await admin_conn.close()
 
@@ -51,6 +53,7 @@ async def db() -> AsyncGenerator[asyncpg.Connection, None]:
 @pytest_asyncio.fixture(autouse=True)
 async def clean_tables(db: asyncpg.Connection):
     yield
+    await db.execute("DELETE FROM journal_entries")
     await db.execute("DELETE FROM couple_members")
     await db.execute("DELETE FROM couples")
     await db.execute("DELETE FROM users")

@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from auth.router import auth_router
 from couples.router import couples_router
+from journal.router import journal_router
 from database import init_pool, close_pool
 from db.migrate import run_migrations
 
@@ -29,3 +30,4 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(couples_router)
+app.include_router(journal_router)
