@@ -1,3 +1,4 @@
+import 'package:cloudinary_public/cloudinary_public.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -72,6 +73,38 @@ class JournalRepository {
   Future<Map<String, dynamic>> getMediaSign() async {
     final response = await _dio.post('/journal/media/sign');
     return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<String> uploadAudio(String filePath) async {
+    final signData = await getMediaSign();
+    final cloudName = signData['cloud_name'] as String;
+    final uploadPreset = signData['upload_preset'] as String;
+
+    if (cloudName.isEmpty || uploadPreset.isEmpty) {
+      throw Exception('Cloudinary not configured on server');
+    }
+
+    final cloudinary = CloudinaryPublic(cloudName, uploadPreset);
+    final response = await cloudinary.uploadFile(
+      CloudinaryFile.fromFile(
+        filePath,
+        resourceType: CloudinaryResourceType.Video,
+      ),
+    );
+    return response.secureUrl;
+  }
+
+  Future<StreakCalendar> getStreakCalendar({int? month, int? year}) async {
+    final queryParams = <String, dynamic>{};
+    if (month != null) queryParams['month'] = month;
+    if (year != null) queryParams['year'] = year;
+    final response = await _dio.get(
+      '/journal/streak/calendar',
+      queryParameters: queryParams,
+    );
+    return StreakCalendar.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 }
 
