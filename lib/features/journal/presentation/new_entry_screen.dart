@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:cloudinary_public/cloudinary_public.dart';
@@ -43,10 +42,14 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
   bool _isPosting = false;
   Timer? _recordingTimer;
   Duration _recordingDuration = Duration.zero;
+  final List<double> _amplitudes = [];
+  StreamSubscription<Amplitude>? _amplitudeSub;
+  bool _isLongPressing = false;
 
   @override
   void dispose() {
     _recordingTimer?.cancel();
+    _amplitudeSub?.cancel();
     _audioRecorder.dispose();
     _textController.dispose();
     super.dispose();
@@ -83,9 +86,25 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     );
 
     _recordingDuration = Duration.zero;
+    _amplitudes.clear();
     _recordingTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         setState(() => _recordingDuration += const Duration(seconds: 1));
+      }
+    });
+
+    _amplitudeSub?.cancel();
+    _amplitudeSub = _audioRecorder.onAmplitudeChanged(
+      const Duration(milliseconds: 50),
+    ).listen((amp) {
+      if (mounted) {
+        final normalized = amp.current < 0
+            ? 0.0
+            : (amp.current / 100.0).clamp(0.0, 1.0);
+        setState(() {
+          _amplitudes.add(normalized);
+          if (_amplitudes.length > 100) _amplitudes.removeAt(0);
+        });
       }
     });
 
@@ -97,6 +116,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
 
   Future<void> _stopRecording() async {
     _recordingTimer?.cancel();
+    _amplitudeSub?.cancel();
     final path = await _audioRecorder.stop();
     if (path != null && mounted) {
       setState(() {
@@ -112,11 +132,13 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
 
   void _cancelRecording() {
     _recordingTimer?.cancel();
+    _amplitudeSub?.cancel();
     _audioRecorder.stop();
     setState(() {
       _isRecording = false;
       _recordedAudioPath = null;
       _recordingDuration = Duration.zero;
+      _amplitudes.clear();
     });
   }
 
@@ -124,6 +146,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     setState(() {
       _recordedAudioPath = null;
       _recordingDuration = Duration.zero;
+      _amplitudes.clear();
     });
   }
 
@@ -163,7 +186,9 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
 
   Future<void> _postEntry() async {
     final text = _textController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && _selectedImages.isEmpty && _recordedAudioPath == null) {
+      return;
+    }
 
     setState(() => _isPosting = true);
 
@@ -456,6 +481,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
                       height: 24,
                       child: CustomPaint(
                         painter: _RecordingWaveformPainter(
+                          amplitudes: _amplitudes,
                           color: NeuColors.primary,
                         ),
                       ),
@@ -505,6 +531,36 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
               ),
             ),
           ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: _isPosting ? null : _postEntry,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _isPosting
+                    ? NeuColors.primary.withValues(alpha: 0.4)
+                    : NeuColors.primary,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: _isPosting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: NeuColors.onPrimary,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.send,
+                        size: 18,
+                        color: NeuColors.onPrimary,
+                      ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -527,10 +583,25 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
-            onLongPressStart: (_) => _startRecording(),
-            onLongPressEnd: (_) => _stopRecording(),
-            child: Container(
+          Listener(
+            onPointerDown: (event) async {
+              _isLongPressing = true;
+              await _startRecording();
+            },
+            onPointerUp: (event) {
+              if (_isLongPressing) {
+                _isLongPressing = false;
+                _stopRecording();
+              }
+            },
+            onPointerCancel: (event) {
+              if (_isLongPressing) {
+                _isLongPressing = false;
+                _stopRecording();
+              }
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
               width: 44,
               height: 44,
               decoration: BoxDecoration(
@@ -618,34 +689,73 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
 }
 
 class _RecordingWaveformPainter extends CustomPainter {
-  _RecordingWaveformPainter({required this.color});
+  _RecordingWaveformPainter({
+    required this.amplitudes,
+    required this.color,
+  });
 
+  final List<double> amplitudes;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final barCount = 50;
+    if (amplitudes.isEmpty) {
+      _drawIdle(canvas, size);
+      return;
+    }
+
+    final barCount = 40;
     final barWidth = size.width / barCount;
     final spacing = barWidth * 0.3;
+    final effectiveWidth = barWidth - spacing;
     final centerY = size.height / 2;
 
-    final now = DateTime.now().millisecondsSinceEpoch / 100.0;
-    final random = Random(42);
+    final displayAmps = amplitudes.length <= barCount
+        ? List<double>.from(amplitudes)
+        : amplitudes.sublist(amplitudes.length - barCount);
 
     for (int i = 0; i < barCount; i++) {
-      final phase = now + i * 0.3;
-      final amplitude = 0.3 + sin(phase * 0.1) * 0.3 + random.nextDouble() * 0.15;
-      final h = amplitude * size.height;
+      double amp;
+      if (i < displayAmps.length) {
+        amp = displayAmps[i].clamp(0.08, 1.0);
+      } else {
+        amp = 0.08;
+      }
+
+      final h = amp * size.height;
       final x = i * barWidth;
 
       final paint = Paint()
-        ..color = color.withValues(alpha: 0.6 + amplitude * 0.4)
-        ..strokeWidth = barWidth - spacing
+        ..color = color.withValues(alpha: 0.5 + amp * 0.5)
+        ..strokeWidth = effectiveWidth
         ..strokeCap = StrokeCap.round;
 
       canvas.drawLine(
-        Offset(x + (barWidth - spacing) / 2, centerY - h / 2),
-        Offset(x + (barWidth - spacing) / 2, centerY + h / 2),
+        Offset(x + effectiveWidth / 2, centerY - h / 2),
+        Offset(x + effectiveWidth / 2, centerY + h / 2),
+        paint,
+      );
+    }
+  }
+
+  void _drawIdle(Canvas canvas, Size size) {
+    final barCount = 40;
+    final barWidth = size.width / barCount;
+    final spacing = barWidth * 0.3;
+    final effectiveWidth = barWidth - spacing;
+    final centerY = size.height / 2;
+
+    for (int i = 0; i < barCount; i++) {
+      final h = 0.08 * size.height;
+      final x = i * barWidth;
+      final paint = Paint()
+        ..color = color.withValues(alpha: 0.3)
+        ..strokeWidth = effectiveWidth
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawLine(
+        Offset(x + effectiveWidth / 2, centerY - h / 2),
+        Offset(x + effectiveWidth / 2, centerY + h / 2),
         paint,
       );
     }
