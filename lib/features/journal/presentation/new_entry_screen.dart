@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:cloudinary_public/cloudinary_public.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +11,8 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 import '../data/journal_providers.dart';
 import '../data/journal_repository.dart';
@@ -30,12 +35,19 @@ class NewEntryScreen extends ConsumerStatefulWidget {
 class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
   final _textController = TextEditingController();
   final _imagePicker = ImagePicker();
+  final _audioRecorder = AudioRecorder();
   String? _selectedMood;
   final List<File> _selectedImages = [];
+  String? _recordedAudioPath;
+  bool _isRecording = false;
   bool _isPosting = false;
+  Timer? _recordingTimer;
+  Duration _recordingDuration = Duration.zero;
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
+    _audioRecorder.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -55,16 +67,86 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     });
   }
 
+  Future<void> _startRecording() async {
+    if (!await _audioRecorder.hasPermission()) return;
+
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+    await _audioRecorder.start(
+      RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        bitRate: 128000,
+        sampleRate: 44100,
+      ),
+      path: path,
+    );
+
+    _recordingDuration = Duration.zero;
+    _recordingTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        setState(() => _recordingDuration += const Duration(seconds: 1));
+      }
+    });
+
+    setState(() {
+      _isRecording = true;
+      _recordedAudioPath = null;
+    });
+  }
+
+  Future<void> _stopRecording() async {
+    _recordingTimer?.cancel();
+    final path = await _audioRecorder.stop();
+    if (path != null && mounted) {
+      setState(() {
+        _isRecording = false;
+        _recordedAudioPath = path;
+      });
+    } else if (mounted) {
+      setState(() {
+        _isRecording = false;
+      });
+    }
+  }
+
+  void _cancelRecording() {
+    _recordingTimer?.cancel();
+    _audioRecorder.stop();
+    setState(() {
+      _isRecording = false;
+      _recordedAudioPath = null;
+      _recordingDuration = Duration.zero;
+    });
+  }
+
+  void _removeRecording() {
+    setState(() {
+      _recordedAudioPath = null;
+      _recordingDuration = Duration.zero;
+    });
+  }
+
+  Future<String?> _uploadAudio() async {
+    if (_recordedAudioPath == null) return null;
+    final repo = ref.read(journalRepositoryProvider);
+    return repo.uploadAudio(_recordedAudioPath!);
+  }
+
   Future<List<String>> _uploadImages() async {
     if (_selectedImages.isEmpty) return [];
 
     final repo = ref.read(journalRepositoryProvider);
     final signData = await repo.getMediaSign();
 
-    final cloudinary = CloudinaryPublic(
-      signData['cloud_name'] as String,
-      signData['upload_preset'] as String,
-    );
+    final cloudName = signData['cloud_name'] as String;
+    final uploadPreset = signData['upload_preset'] as String;
+
+    if (cloudName.isEmpty || uploadPreset.isEmpty) {
+      throw Exception('Cloudinary not configured on server');
+    }
+
+    final cloudinary = CloudinaryPublic(cloudName, uploadPreset);
 
     final urls = <String>[];
     for (final image in _selectedImages) {
@@ -86,13 +168,40 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     setState(() => _isPosting = true);
 
     try {
-      final imageUrls = await _uploadImages();
+      List<String>? imageUrls;
+      if (_selectedImages.isNotEmpty) {
+        try {
+          imageUrls = await _uploadImages();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Image upload failed: $e')),
+            );
+          }
+          return;
+        }
+      }
+
+      String? voiceUrl;
+      if (_recordedAudioPath != null) {
+        try {
+          voiceUrl = await _uploadAudio();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Voice note upload failed: $e')),
+            );
+          }
+          return;
+        }
+      }
 
       final repo = ref.read(journalRepositoryProvider);
       final entry = await repo.createEntry(
         text: text,
         mood: _selectedMood,
-        imageUrls: imageUrls.isNotEmpty ? imageUrls : null,
+        imageUrls: imageUrls,
+        voiceUrl: voiceUrl,
       );
 
       ref.read(journalFeedProvider.notifier).prependEntry(entry);
@@ -297,6 +406,111 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
   }
 
   Widget _buildBottomBar() {
+    if (_isRecording) return _buildRecordingBar();
+    if (_recordedAudioPath != null) return _buildRecordedBar();
+    return _buildNormalBar();
+  }
+
+  Widget _buildRecordingBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: _cancelRecording,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: NeuColors.error.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, size: 20, color: NeuColors.error),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: NeuWell(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: NeuColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _formatRecordingDuration(_recordingDuration),
+                    style: AppTextStyles.bodyMd.copyWith(
+                      color: NeuColors.onSurface,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 24,
+                      child: CustomPaint(
+                        painter: _RecordingWaveformPainter(
+                          color: NeuColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordedBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: _removeRecording,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: NeuColors.error.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, size: 20, color: NeuColors.error),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: NeuWell(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.mic_rounded, size: 16, color: NeuColors.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Voice note · ${_formatRecordingDuration(_recordingDuration)}',
+                    style: AppTextStyles.labelCaps.copyWith(
+                      color: NeuColors.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNormalBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -312,16 +526,69 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
               ),
             ),
           ),
-          const Spacer(),
-          Text(
-            '${_selectedImages.length} image${_selectedImages.length == 1 ? '' : 's'}',
-            style: AppTextStyles.bodyMd.copyWith(
-              color: NeuColors.onSurfaceVariant,
+          const SizedBox(width: 8),
+          GestureDetector(
+            onLongPressStart: (_) => _startRecording(),
+            onLongPressEnd: (_) => _stopRecording(),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: NeuColors.surfaceContainerHigh,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: NeuColors.outlineVariant.withValues(alpha: 0.3),
+                ),
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.mic,
+                  color: NeuColors.onSurfaceVariant,
+                  size: 20,
+                ),
+              ),
             ),
           ),
+          const Spacer(),
+          if (_textController.text.isNotEmpty || _selectedImages.isNotEmpty || _recordedAudioPath != null)
+            GestureDetector(
+              onTap: _isPosting ? null : _postEntry,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _isPosting
+                      ? NeuColors.primary.withValues(alpha: 0.4)
+                      : NeuColors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: _isPosting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: NeuColors.onPrimary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send,
+                          size: 20,
+                          color: NeuColors.onPrimary,
+                        ),
+                ),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  String _formatRecordingDuration(Duration d) {
+    final min = d.inMinutes;
+    final sec = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$min:$sec';
   }
 
   Widget _buildTopBar() {
@@ -344,45 +611,46 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
             ),
           ),
           const Spacer(),
-          NeuPillButton(
-            onTap: _isPosting ? () {} : _postEntry,
-            active: !_isPosting,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 10,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_isPosting)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: NeuColors.onPrimaryContainer,
-                    ),
-                  )
-                else ...[
-                  Text(
-                    'Post',
-                    style: AppTextStyles.bodyMd.copyWith(
-                      color: NeuColors.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(
-                    Icons.send,
-                    size: 16,
-                    color: NeuColors.onPrimaryContainer,
-                  ),
-                ],
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
+}
+
+class _RecordingWaveformPainter extends CustomPainter {
+  _RecordingWaveformPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final barCount = 50;
+    final barWidth = size.width / barCount;
+    final spacing = barWidth * 0.3;
+    final centerY = size.height / 2;
+
+    final now = DateTime.now().millisecondsSinceEpoch / 100.0;
+    final random = Random(42);
+
+    for (int i = 0; i < barCount; i++) {
+      final phase = now + i * 0.3;
+      final amplitude = 0.3 + sin(phase * 0.1) * 0.3 + random.nextDouble() * 0.15;
+      final h = amplitude * size.height;
+      final x = i * barWidth;
+
+      final paint = Paint()
+        ..color = color.withValues(alpha: 0.6 + amplitude * 0.4)
+        ..strokeWidth = barWidth - spacing
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawLine(
+        Offset(x + (barWidth - spacing) / 2, centerY - h / 2),
+        Offset(x + (barWidth - spacing) / 2, centerY + h / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RecordingWaveformPainter oldDelegate) => true;
 }
