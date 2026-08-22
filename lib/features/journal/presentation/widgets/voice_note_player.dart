@@ -154,7 +154,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer>
         : 0.0;
 
     return NeuWell(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Row(
         children: [
           GestureDetector(
@@ -213,7 +213,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer>
           ),
           const SizedBox(width: 8),
           Text(
-            _formatDuration(_position),
+            _formatDuration(_duration),
             style: AppTextStyles.labelCaps.copyWith(
               color: NeuColors.onSurfaceVariant,
               fontFeatures: const [FontFeature.tabularFigures()],

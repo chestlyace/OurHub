@@ -116,7 +116,7 @@ class JournalEntryCard extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.78,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: _isMine
               ? _accentColor.withValues(alpha: 0.15)
@@ -131,7 +131,7 @@ class JournalEntryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!_isMine && entry.authorName != null)
+            if (entry.authorName != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
@@ -147,9 +147,9 @@ class JournalEntryCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Icon(moodIcon, size: 18, color: _accentColor),
               ),
-            Text(entry.text, style: AppTextStyles.bodyLg),
+            if (entry.text.isNotEmpty) Text(entry.text, style: AppTextStyles.bodyLg),
             if (entry.voiceUrl != null && entry.voiceUrl!.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               VoiceNotePlayer(
                 voiceUrl: entry.voiceUrl!,
                 accentColor: _accentColor,
