@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:cloudinary_public/cloudinary_public.dart';
@@ -24,6 +25,8 @@ const _moodOptions = [
   ('reflective', 'Reflective', Icons.psychology),
 ];
 
+const _lockThreshold = -80.0;
+
 class NewEntryScreen extends ConsumerStatefulWidget {
   const NewEntryScreen({super.key});
 
@@ -31,23 +34,54 @@ class NewEntryScreen extends ConsumerStatefulWidget {
   ConsumerState<NewEntryScreen> createState() => _NewEntryScreenState();
 }
 
-class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
+class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
+    with TickerProviderStateMixin {
   final _textController = TextEditingController();
   final _imagePicker = ImagePicker();
   final _audioRecorder = AudioRecorder();
   String? _selectedMood;
   final List<File> _selectedImages = [];
   String? _recordedAudioPath;
-  bool _isRecording = false;
   bool _isPosting = false;
+
+  // Recording state
+  bool _isRecording = false;
+  bool _isLocked = false;
+  bool _isHolding = false;
   Timer? _recordingTimer;
   Duration _recordingDuration = Duration.zero;
   final List<double> _amplitudes = [];
   StreamSubscription<Amplitude>? _amplitudeSub;
-  bool _isLongPressing = false;
+
+  // Pointer tracking for swipe-to-lock
+  double _pointerStartY = 0;
+  double _pointerCurrentY = 0;
+
+  // Animations
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulseAnimation;
+  late final AnimationController _lockIconController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+    _lockIconController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+  }
 
   @override
   void dispose() {
+    _pulseController.dispose();
+    _lockIconController.dispose();
     _recordingTimer?.cancel();
     _amplitudeSub?.cancel();
     _audioRecorder.dispose();
@@ -55,26 +89,14 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImages() async {
-    final images = await _imagePicker.pickMultiImage(imageQuality: 80);
-    if (images.isNotEmpty) {
-      setState(() {
-        _selectedImages.addAll(images.map((x) => File(x.path)));
-      });
-    }
-  }
-
-  void _removeImage(int index) {
-    setState(() {
-      _selectedImages.removeAt(index);
-    });
-  }
+  // ── Recording logic ──────────────────────────────────────────
 
   Future<void> _startRecording() async {
     if (!await _audioRecorder.hasPermission()) return;
 
     final dir = await getTemporaryDirectory();
-    final path = '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    final path =
+        '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
     await _audioRecorder.start(
       RecordConfig(
@@ -94,13 +116,12 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     });
 
     _amplitudeSub?.cancel();
-    _amplitudeSub = _audioRecorder.onAmplitudeChanged(
-      const Duration(milliseconds: 50),
-    ).listen((amp) {
+    _amplitudeSub = _audioRecorder
+        .onAmplitudeChanged(const Duration(milliseconds: 50))
+        .listen((amp) {
       if (mounted) {
-        final normalized = amp.current < 0
-            ? 0.0
-            : (amp.current / 100.0).clamp(0.0, 1.0);
+        final normalized =
+            amp.current < 0 ? 0.0 : (amp.current / 100.0).clamp(0.0, 1.0);
         setState(() {
           _amplitudes.add(normalized);
           if (_amplitudes.length > 100) _amplitudes.removeAt(0);
@@ -108,47 +129,65 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
       }
     });
 
-    setState(() {
-      _isRecording = true;
-      _recordedAudioPath = null;
-    });
+    if (mounted) {
+      setState(() {
+        _isRecording = true;
+        _recordedAudioPath = null;
+      });
+      _pulseController.repeat();
+    }
   }
 
-  Future<void> _stopRecording() async {
+  Future<void> _stopRecording({bool discard = false}) async {
     _recordingTimer?.cancel();
     _amplitudeSub?.cancel();
+    _pulseController.stop();
+    _pulseController.reset();
+
     final path = await _audioRecorder.stop();
-    if (path != null && mounted) {
+
+    if (mounted) {
       setState(() {
         _isRecording = false;
-        _recordedAudioPath = path;
-      });
-    } else if (mounted) {
-      setState(() {
-        _isRecording = false;
+        _isLocked = false;
+        _isHolding = false;
+        if (discard || path == null) {
+          _recordedAudioPath = null;
+          _recordingDuration = Duration.zero;
+          _amplitudes.clear();
+        } else {
+          _recordedAudioPath = path;
+        }
       });
     }
   }
 
-  void _cancelRecording() {
-    _recordingTimer?.cancel();
-    _amplitudeSub?.cancel();
-    _audioRecorder.stop();
+  void _lockRecording() {
     setState(() {
-      _isRecording = false;
-      _recordedAudioPath = null;
-      _recordingDuration = Duration.zero;
-      _amplitudes.clear();
+      _isLocked = true;
+      _isHolding = false;
+    });
+    _lockIconController.forward();
+  }
+
+  // ── Image helpers ────────────────────────────────────────────
+
+  Future<void> _pickImages() async {
+    final images = await _imagePicker.pickMultiImage(imageQuality: 80);
+    if (images.isNotEmpty) {
+      setState(() {
+        _selectedImages.addAll(images.map((x) => File(x.path)));
+      });
+    }
+  }
+
+  void _removeImage(int index) {
+    setState(() {
+      _selectedImages.removeAt(index);
     });
   }
 
-  void _removeRecording() {
-    setState(() {
-      _recordedAudioPath = null;
-      _recordingDuration = Duration.zero;
-      _amplitudes.clear();
-    });
-  }
+  // ── Upload & post ────────────────────────────────────────────
 
   Future<String?> _uploadAudio() async {
     if (_recordedAudioPath == null) return null;
@@ -243,6 +282,16 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     }
   }
 
+  // ── Formatting ───────────────────────────────────────────────
+
+  String _formatDuration(Duration d) {
+    final min = d.inMinutes;
+    final sec = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$min:$sec';
+  }
+
+  // ── Build ────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -315,13 +364,22 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            _buildBottomBar(),
+            if (_isRecording && !_isLocked)
+              _buildHoldingBar()
+            else if (_isLocked)
+              _buildLockedBar()
+            else if (_recordedAudioPath != null)
+              _buildRecordedBar()
+            else
+              _buildNormalBar(),
             const SizedBox(height: 16),
           ],
         ),
       ),
     );
   }
+
+  // ── Mood selector ────────────────────────────────────────────
 
   Widget _buildMoodSelector() {
     return SizedBox(
@@ -381,6 +439,8 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     );
   }
 
+  // ── Image preview ────────────────────────────────────────────
+
   Widget _buildImagePreview() {
     return SizedBox(
       height: 80,
@@ -430,142 +490,9 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
     );
   }
 
-  Widget _buildBottomBar() {
-    if (_isRecording) return _buildRecordingBar();
-    if (_recordedAudioPath != null) return _buildRecordedBar();
-    return _buildNormalBar();
-  }
+  // ── Bottom bars ──────────────────────────────────────────────
 
-  Widget _buildRecordingBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: _cancelRecording,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: NeuColors.error.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.close, size: 20, color: NeuColors.error),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: NeuWell(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: NeuColors.error,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _formatRecordingDuration(_recordingDuration),
-                    style: AppTextStyles.bodyMd.copyWith(
-                      color: NeuColors.onSurface,
-                      fontFeatures: const [ui.FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SizedBox(
-                      height: 24,
-                      child: CustomPaint(
-                        painter: _RecordingWaveformPainter(
-                          amplitudes: _amplitudes,
-                          color: NeuColors.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecordedBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: _removeRecording,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: NeuColors.error.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.close, size: 20, color: NeuColors.error),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: NeuWell(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(Icons.mic_rounded, size: 16, color: NeuColors.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Voice note · ${_formatRecordingDuration(_recordingDuration)}',
-                    style: AppTextStyles.labelCaps.copyWith(
-                      color: NeuColors.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            onTap: _isPosting ? null : _postEntry,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: _isPosting
-                    ? NeuColors.primary.withValues(alpha: 0.4)
-                    : NeuColors.primary,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: _isPosting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: NeuColors.onPrimary,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.send,
-                        size: 18,
-                        color: NeuColors.onPrimary,
-                      ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
+  /// Normal state: image button + mic button + optional send
   Widget _buildNormalBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -583,84 +510,360 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Listener(
-            onPointerDown: (event) async {
-              _isLongPressing = true;
-              await _startRecording();
-            },
-            onPointerUp: (event) {
-              if (_isLongPressing) {
-                _isLongPressing = false;
-                _stopRecording();
-              }
-            },
-            onPointerCancel: (event) {
-              if (_isLongPressing) {
-                _isLongPressing = false;
-                _stopRecording();
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: NeuColors.surfaceContainerHigh,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: NeuColors.outlineVariant.withValues(alpha: 0.3),
-                ),
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.mic,
-                  color: NeuColors.onSurfaceVariant,
-                  size: 20,
-                ),
-              ),
-            ),
-          ),
+          _buildMicButton(),
           const Spacer(),
-          if (_textController.text.isNotEmpty || _selectedImages.isNotEmpty || _recordedAudioPath != null)
-            GestureDetector(
-              onTap: _isPosting ? null : _postEntry,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _isPosting
-                      ? NeuColors.primary.withValues(alpha: 0.4)
-                      : NeuColors.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: _isPosting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: NeuColors.onPrimary,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.send,
-                          size: 20,
-                          color: NeuColors.onPrimary,
-                        ),
-                ),
-              ),
-            ),
+          if (_textController.text.isNotEmpty ||
+              _selectedImages.isNotEmpty ||
+              _recordedAudioPath != null)
+            _buildSendButton(),
         ],
       ),
     );
   }
 
-  String _formatRecordingDuration(Duration d) {
-    final min = d.inMinutes;
-    final sec = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$min:$sec';
+  /// Holding (press-and-hold) state: cancel X + floating timer/waveform + lock hint
+  Widget _buildHoldingBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Slide-up hint
+          AnimatedBuilder(
+            animation: _lockIconController,
+            builder: (context, child) {
+              return Opacity(
+                opacity: 1.0 - _lockIconController.value,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.keyboard_arrow_up,
+                      size: 16,
+                      color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                    Text(
+                      'Slide up to lock',
+                      style: AppTextStyles.labelCaps.copyWith(
+                        color: NeuColors.onSurfaceVariant
+                            .withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          // Main row: cancel + waveform card + pulsed mic
+          Listener(
+            onPointerDown: (event) {
+              _pointerStartY = event.position.dy;
+              _pointerCurrentY = event.position.dy;
+            },
+            onPointerMove: (event) {
+              _pointerCurrentY = event.position.dy;
+              final delta = _pointerCurrentY - _pointerStartY;
+              if (delta < _lockThreshold && !_isLocked) {
+                _lockRecording();
+              }
+            },
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => _stopRecording(discard: true),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: NeuColors.error.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.close,
+                        size: 22, color: NeuColors.error),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: NeuWell(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        // Live red dot
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: NeuColors.error,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        // Timer
+                        Text(
+                          _formatDuration(_recordingDuration),
+                          style: AppTextStyles.bodyMd.copyWith(
+                            color: NeuColors.onSurface,
+                            fontFeatures: const [
+                              ui.FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        // Live waveform
+                        Expanded(
+                          child: SizedBox(
+                            height: 28,
+                            child: CustomPaint(
+                              painter: _RecordingWaveformPainter(
+                                amplitudes: _amplitudes,
+                                color: NeuColors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                // Pulsed mic (holding indicator)
+                ScaleTransition(
+                  scale: _pulseAnimation,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: NeuColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.mic,
+                        size: 22, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
+
+  /// Locked state: trash + waveform + timer + send
+  Widget _buildLockedBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _stopRecording(discard: true),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: NeuColors.error.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child:
+                  const Icon(Icons.delete_outline, size: 22, color: NeuColors.error),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: NeuWell(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: NeuColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    _formatDuration(_recordingDuration),
+                    style: AppTextStyles.bodyMd.copyWith(
+                      color: NeuColors.onSurface,
+                      fontFeatures: const [
+                        ui.FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 28,
+                      child: CustomPaint(
+                        painter: _RecordingWaveformPainter(
+                          amplitudes: _amplitudes,
+                          color: NeuColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: _stopRecording,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: NeuColors.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.send, size: 20, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Recorded state: discard + playback preview + send
+  Widget _buildRecordedBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _recordedAudioPath = null;
+                _recordingDuration = Duration.zero;
+                _amplitudes.clear();
+              });
+            },
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: NeuColors.error.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child:
+                  const Icon(Icons.close, size: 22, color: NeuColors.error),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: NeuWell(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.mic_rounded, size: 18, color: NeuColors.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Voice note · ${_formatDuration(_recordingDuration)}',
+                    style: AppTextStyles.labelCaps.copyWith(
+                      color: NeuColors.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _buildSendButton(),
+        ],
+      ),
+    );
+  }
+
+  /// Reusable mic button (normal state)
+  Widget _buildMicButton() {
+    return Listener(
+      onPointerDown: (event) async {
+        _pointerStartY = event.position.dy;
+        _pointerCurrentY = event.position.dy;
+        _isHolding = true;
+        await _startRecording();
+      },
+      onPointerMove: (event) {
+        _pointerCurrentY = event.position.dy;
+        if (_isRecording && !_isLocked) {
+          final delta = _pointerCurrentY - _pointerStartY;
+          if (delta < _lockThreshold) {
+            _lockRecording();
+          }
+        }
+      },
+      onPointerUp: (event) {
+        if (_isHolding && _isRecording && !_isLocked) {
+          _stopRecording();
+        }
+        _isHolding = false;
+      },
+      onPointerCancel: (event) {
+        if (_isHolding && _isRecording && !_isLocked) {
+          _stopRecording();
+        }
+        _isHolding = false;
+      },
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: NeuColors.surfaceContainerHigh,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: NeuColors.outlineVariant.withValues(alpha: 0.3),
+          ),
+        ),
+        child: const Center(
+          child: Icon(
+            Icons.mic,
+            color: NeuColors.onSurfaceVariant,
+            size: 20,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Reusable send button
+  Widget _buildSendButton() {
+    return GestureDetector(
+      onTap: _isPosting ? null : _postEntry,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: _isPosting
+              ? NeuColors.primary.withValues(alpha: 0.4)
+              : NeuColors.primary,
+          shape: BoxShape.circle,
+        ),
+        child: Center(
+          child: _isPosting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: NeuColors.onPrimary,
+                  ),
+                )
+              : const Icon(
+                  Icons.send,
+                  size: 20,
+                  color: NeuColors.onPrimary,
+                ),
+        ),
+      ),
+    );
+  }
+
+  // ── Top bar ──────────────────────────────────────────────────
 
   Widget _buildTopBar() {
     return Padding(
@@ -688,6 +891,8 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen> {
   }
 }
 
+// ── Waveform painter ─────────────────────────────────────────
+
 class _RecordingWaveformPainter extends CustomPainter {
   _RecordingWaveformPainter({
     required this.amplitudes,
@@ -699,57 +904,43 @@ class _RecordingWaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (amplitudes.isEmpty) {
-      _drawIdle(canvas, size);
-      return;
-    }
-
     final barCount = 40;
     final barWidth = size.width / barCount;
     final spacing = barWidth * 0.3;
     final effectiveWidth = barWidth - spacing;
     final centerY = size.height / 2;
+
+    if (amplitudes.isEmpty) {
+      _drawBars(canvas, size, barCount, barWidth, effectiveWidth, centerY,
+          List.filled(barCount, 0.08));
+      return;
+    }
 
     final displayAmps = amplitudes.length <= barCount
         ? List<double>.from(amplitudes)
         : amplitudes.sublist(amplitudes.length - barCount);
 
+    final heights = <double>[];
     for (int i = 0; i < barCount; i++) {
-      double amp;
       if (i < displayAmps.length) {
-        amp = displayAmps[i].clamp(0.08, 1.0);
+        heights.add(displayAmps[i].clamp(0.08, 1.0));
       } else {
-        amp = 0.08;
+        heights.add(0.08);
       }
-
-      final h = amp * size.height;
-      final x = i * barWidth;
-
-      final paint = Paint()
-        ..color = color.withValues(alpha: 0.5 + amp * 0.5)
-        ..strokeWidth = effectiveWidth
-        ..strokeCap = StrokeCap.round;
-
-      canvas.drawLine(
-        Offset(x + effectiveWidth / 2, centerY - h / 2),
-        Offset(x + effectiveWidth / 2, centerY + h / 2),
-        paint,
-      );
     }
+    _drawBars(canvas, size, barCount, barWidth, effectiveWidth, centerY,
+        heights);
   }
 
-  void _drawIdle(Canvas canvas, Size size) {
-    final barCount = 40;
-    final barWidth = size.width / barCount;
-    final spacing = barWidth * 0.3;
-    final effectiveWidth = barWidth - spacing;
-    final centerY = size.height / 2;
-
+  void _drawBars(Canvas canvas, Size size, int barCount, double barWidth,
+      double effectiveWidth, double centerY, List<double> heights) {
     for (int i = 0; i < barCount; i++) {
-      final h = 0.08 * size.height;
+      final amp = heights[i];
+      final h = max(amp, 0.08) * size.height;
       final x = i * barWidth;
+
       final paint = Paint()
-        ..color = color.withValues(alpha: 0.3)
+        ..color = color.withValues(alpha: 0.4 + amp * 0.6)
         ..strokeWidth = effectiveWidth
         ..strokeCap = StrokeCap.round;
 
