@@ -50,6 +50,36 @@ class CoupleRepository {
       rethrow;
     }
   }
+
+  Future<CoupleWithUser> updateProfile({
+    required String name,
+    String? favoriteColor,
+  }) async {
+    final response = await _dio.patch(
+      '/couples/me/profile',
+      data: {
+        'name': name,
+        'favorite_color': favoriteColor,
+      },
+    );
+    return CoupleWithUser.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<CoupleWithUser> updateCoupleAccentColor({
+    required String accentColor,
+  }) async {
+    final response = await _dio.patch(
+      '/couples/me/couple',
+      data: {
+        'accent_color': accentColor,
+      },
+    );
+    return CoupleWithUser.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<void> leaveCouple() async {
+    await _dio.delete('/couples/me');
+  }
 }
 
 final coupleRepositoryProvider = Provider<CoupleRepository>((ref) {

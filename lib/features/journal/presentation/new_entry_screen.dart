@@ -38,7 +38,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     with TickerProviderStateMixin {
   final _textController = TextEditingController();
   final _imagePicker = ImagePicker();
-  final _audioRecorder = AudioRecorder();
+  AudioRecorder? _audioRecorder;
   String? _selectedMood;
   final List<File> _selectedImages = [];
   String? _recordedAudioPath;
@@ -84,7 +84,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     _lockIconController.dispose();
     _recordingTimer?.cancel();
     _amplitudeSub?.cancel();
-    _audioRecorder.dispose();
+    _audioRecorder?.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -92,13 +92,16 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
   // ── Recording logic ──────────────────────────────────────────
 
   Future<void> _startRecording() async {
-    if (!await _audioRecorder.hasPermission()) return;
+    _audioRecorder?.dispose();
+    _audioRecorder = AudioRecorder();
+
+    if (!await _audioRecorder!.hasPermission()) return;
 
     final dir = await getTemporaryDirectory();
     final path =
         '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
-    await _audioRecorder.start(
+    await _audioRecorder!.start(
       RecordConfig(
         encoder: AudioEncoder.aacLc,
         bitRate: 128000,
@@ -116,12 +119,14 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     });
 
     _amplitudeSub?.cancel();
-    _amplitudeSub = _audioRecorder
+    _amplitudeSub = _audioRecorder!
         .onAmplitudeChanged(const Duration(milliseconds: 50))
         .listen((amp) {
       if (mounted) {
+        // amp.current is in dB: -160 (silence) to 0 (max). Map to 0.0–1.0.
+        final db = amp.current;
         final normalized =
-            amp.current < 0 ? 0.0 : (amp.current / 100.0).clamp(0.0, 1.0);
+            db <= -160 ? 0.0 : ((db + 160) / 160).clamp(0.0, 1.0);
         setState(() {
           _amplitudes.add(normalized);
           if (_amplitudes.length > 100) _amplitudes.removeAt(0);
@@ -144,7 +149,9 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     _pulseController.stop();
     _pulseController.reset();
 
-    final path = await _audioRecorder.stop();
+    final path = await _audioRecorder?.stop();
+    await _audioRecorder?.dispose();
+    _audioRecorder = null;
 
     if (mounted) {
       setState(() {
@@ -728,7 +735,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     );
   }
 
-  /// Recorded state: discard + playback preview + send
+  /// Recorded state: discard + animated waveform + duration + send
   Widget _buildRecordedBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -760,12 +767,37 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
-                  Icon(Icons.mic_rounded, size: 18, color: NeuColors.primary),
-                  const SizedBox(width: 8),
+                  // Static red dot
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: NeuColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Duration
                   Text(
-                    'Voice note · ${_formatDuration(_recordingDuration)}',
-                    style: AppTextStyles.labelCaps.copyWith(
+                    _formatDuration(_recordingDuration),
+                    style: AppTextStyles.bodyMd.copyWith(
                       color: NeuColors.onSurface,
+                      fontFeatures: const [
+                        ui.FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Frozen waveform (post-recording snapshot)
+                  Expanded(
+                    child: SizedBox(
+                      height: 28,
+                      child: CustomPaint(
+                        painter: _RecordingWaveformPainter(
+                          amplitudes: _amplitudes,
+                          color: NeuColors.primary,
+                        ),
+                      ),
                     ),
                   ),
                 ],

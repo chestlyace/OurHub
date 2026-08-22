@@ -1,6 +1,4 @@
-import hashlib
 import json
-import time
 from datetime import datetime, timezone, date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -8,13 +6,16 @@ import asyncpg
 
 from auth.security import decode_token, get_current_user
 from config import settings
-from database import get_db, pool
+import database as db_module
+from database import get_db
 from models import (
     CreateJournalEntryRequest,
     JournalEntryResponse,
     JournalListResponse,
     JournalStreakResponse,
-    MediaSignResponse,
+    MediaConfigResponse,
+    StreakCalendarResponse,
+    StreakCalendarDay,
 )
 
 journal_router = APIRouter(prefix="/journal", tags=["journal"])
@@ -218,6 +219,108 @@ async def get_streak(
     )
 
 
+@journal_router.get("/streak/calendar", response_model=StreakCalendarResponse)
+async def streak_calendar(
+    month: int = Query(None, ge=1, le=12),
+    year: int = Query(None, ge=2020, le=2100),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+
+    today = date.today()
+    target_month = month or today.month
+    target_year = year or today.year
+
+    first_day = date(target_year, target_month, 1)
+    if target_month == 12:
+        last_day = date(target_year + 1, 1, 1) - timedelta(days=1)
+    else:
+        last_day = date(target_year, target_month + 1, 1) - timedelta(days=1)
+
+    members = await db.fetch(
+        "SELECT user_id, name, favorite_color FROM couple_members WHERE couple_id = $1",
+        couple_id,
+    )
+    partner_ids = [m["user_id"] for m in members]
+    partners = [
+        {"user_id": m["user_id"], "name": m["name"], "favorite_color": m["favorite_color"]}
+        for m in members
+    ]
+
+    rows = await db.fetch(
+        "SELECT DATE(created_at AT TIME ZONE 'Africa/Lagos') as day, author_id "
+        "FROM journal_entries "
+        "WHERE couple_id = $1 AND DATE(created_at AT TIME ZONE 'Africa/Lagos') BETWEEN $2 AND $3",
+        couple_id,
+        first_day,
+        last_day,
+    )
+
+    day_authors: dict[date, set[int]] = {}
+    for row in rows:
+        d = row["day"]
+        if d not in day_authors:
+            day_authors[d] = set()
+        day_authors[d].add(row["author_id"])
+
+    calendar_days = []
+    current = first_day
+    while current <= last_day:
+        authors = list(day_authors.get(current, set()))
+        is_complete = all(pid in authors for pid in partner_ids) and len(partner_ids) > 0
+        calendar_days.append(
+            StreakCalendarDay(
+                date=current.isoformat(),
+                authors=authors,
+                is_complete=is_complete,
+            )
+        )
+        current += timedelta(days=1)
+
+    complete_days = sorted(
+        d for d, authors in day_authors.items()
+        if all(pid in authors for pid in partner_ids)
+    )
+
+    current_streak = 0
+    if complete_days:
+        check_date = today
+        while check_date in day_authors and all(
+            pid in day_authors[check_date] for pid in partner_ids
+        ):
+            current_streak += 1
+            check_date -= timedelta(days=1)
+
+        if current_streak == 0:
+            yesterday = today - timedelta(days=1)
+            check_date = yesterday
+            while check_date in day_authors and all(
+                pid in day_authors[check_date] for pid in partner_ids
+            ):
+                current_streak += 1
+                check_date -= timedelta(days=1)
+
+    longest_streak = 1
+    if complete_days:
+        run = 1
+        for i in range(1, len(complete_days)):
+            if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
+                run += 1
+                longest_streak = max(longest_streak, run)
+            else:
+                run = 1
+        longest_streak = max(longest_streak, current_streak)
+
+    return StreakCalendarResponse(
+        days=calendar_days,
+        current_streak=current_streak,
+        longest_streak=longest_streak,
+        total_complete_days=len(complete_days),
+        partners=partners,
+    )
+
+
 @journal_router.get("/entries/{entry_id}", response_model=JournalEntryResponse)
 async def get_entry(
     entry_id: int,
@@ -267,22 +370,16 @@ async def delete_entry(
     await db.execute("DELETE FROM journal_entries WHERE id = $1", entry_id)
 
 
-@journal_router.post("/media/sign", response_model=MediaSignResponse)
+@journal_router.post("/media/sign", response_model=MediaConfigResponse)
 async def media_sign(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
     await _get_couple_id(db, user_id)
 
-    timestamp = int(time.time())
-    to_sign = f"timestamp={timestamp}{settings.cloudinary_api_secret}"
-    signature = hashlib.sha1(to_sign.encode()).hexdigest()
-
-    return MediaSignResponse(
-        signature=signature,
-        timestamp=timestamp,
-        api_key=settings.cloudinary_api_key,
+    return MediaConfigResponse(
         cloud_name=settings.cloudinary_cloud_name,
+        upload_preset=settings.cloudinary_upload_preset,
     )
 
 
@@ -294,7 +391,7 @@ async def ws_journal(websocket: WebSocket, token: str = Query(...)):
         await websocket.close(code=4001, reason="Invalid token")
         return
 
-    async with pool.acquire() as db:
+    async with db_module.pool.acquire() as db:
         row = await db.fetchrow(
             "SELECT couple_id FROM couple_members WHERE user_id = $1",
             user_id,
@@ -306,7 +403,7 @@ async def ws_journal(websocket: WebSocket, token: str = Query(...)):
 
     await websocket.accept()
 
-    async with pool.acquire() as listener_conn:
+    async with db_module.pool.acquire() as listener_conn:
         async def _on_notify(_conn, _pid, _channel, payload):
             try:
                 data = json.loads(payload)

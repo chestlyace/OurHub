@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     cloudinary_api_key: str = ""
     cloudinary_api_secret: str = ""
     cloudinary_cloud_name: str = ""
+    cloudinary_upload_preset: str = ""
     model_config = SettingsConfigDict(env_file=".env")
 
 

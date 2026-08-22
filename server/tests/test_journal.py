@@ -314,12 +314,10 @@ async def test_media_sign(client):
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert "signature" in data
-    assert "timestamp" in data
-    assert "api_key" in data
     assert "cloud_name" in data
-    assert isinstance(data["signature"], str)
-    assert isinstance(data["timestamp"], int)
+    assert "upload_preset" in data
+    assert isinstance(data["cloud_name"], str)
+    assert isinstance(data["upload_preset"], str)
 
 
 async def test_media_sign_requires_couple(client):

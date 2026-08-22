@@ -20,7 +20,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080  # Android emulator
 cd server
 pip install -r requirements.txt    # install deps
 python -m pytest tests/ -v         # run tests
-python -m uvicorn main:app --port 8080  # starts on :8080, auto-migrates
+python -m uvicorn main:app --host 0.0.0.0 --port 8080  # starts on :8080, auto-migrates
 ```
 
 ### Verification order

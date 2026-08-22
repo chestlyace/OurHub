@@ -26,7 +26,7 @@
 **Files:**
 - Modify: `pubspec.yaml`
 
-- [ ] **Step 1: Add `record` and `just_audio` to dependencies**
+- [x] **Step 1: Add `record` and `just_audio` to dependencies**
 
 ```yaml
   record: ^5.1.0
@@ -35,12 +35,12 @@
 
 Add these after the `cloudinary_public` line in `pubspec.yaml`.
 
-- [ ] **Step 2: Run `flutter pub get`**
+- [x] **Step 2: Run `flutter pub get`**
 
 Run: `flutter pub get`
 Expected: Success, no errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add pubspec.yaml pubspec.lock
@@ -58,7 +58,7 @@ git commit -m "deps: add record and just_audio for voice notes"
 - Consumes: `getMediaSign()` (existing) returns `Map<String, dynamic>` with `cloud_name` and `upload_preset`
 - Produces: `uploadAudio(String filePath)` → `Future<String>` returns the Cloudinary `secureUrl`
 
-- [ ] **Step 1: Add `uploadAudio` method to `JournalRepository`**
+- [x] **Step 1: Add `uploadAudio` method to `JournalRepository`**
 
 Add this method after `getMediaSign()` in `journal_repository.dart`:
 
@@ -83,12 +83,12 @@ Future<String> uploadAudio(String filePath) async {
 }
 ```
 
-- [ ] **Step 2: Run flutter analyze**
+- [x] **Step 2: Run flutter analyze**
 
 Run: `flutter analyze`
 Expected: Zero new errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add lib/features/journal/data/journal_repository.dart
@@ -106,7 +106,7 @@ git commit -m "feat: add uploadAudio method to JournalRepository"
 - Consumes: `voiceUrl` (String) — Cloudinary URL of the audio file, `accentColor` (Color) — tint color for waveform
 - Produces: An inline player widget with play/pause, waveform progress, duration
 
-- [ ] **Step 1: Create the VoiceNotePlayer widget**
+- [x] **Step 1: Create the VoiceNotePlayer widget**
 
 Create `lib/features/journal/presentation/widgets/voice_note_player.dart` with the following:
 
@@ -381,7 +381,7 @@ class _WaveformPainter extends CustomPainter {
 }
 ```
 
-- [ ] **Step 2: Fix the seek handling to use a proper GlobalKey**
+- [x] **Step 2: Fix the seek handling to use a proper GlobalKey**
 
 Replace the `_onSeekTap`, `_onSeekDrag`, and `_onSeekToPosition` methods and add a GlobalKey for precise seeking:
 
@@ -425,12 +425,12 @@ GestureDetector(
 
 Remove the unused `fraction` and `_seekToPosition` method.
 
-- [ ] **Step 3: Run flutter analyze**
+- [x] **Step 3: Run flutter analyze**
 
 Run: `flutter analyze`
 Expected: Zero new errors related to voice_note_player.dart.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add lib/features/journal/presentation/widgets/voice_note_player.dart
@@ -449,7 +449,7 @@ git commit -m "feat: add VoiceNotePlayer widget with waveform"
 - Produces: `_recordedAudioPath` (String?), `_isRecording` (bool), `_recordingDuration` (Duration)
 - Calls: `repo.createEntry(voiceUrl: secureUrl, ...)` on post
 
-- [ ] **Step 1: Add imports and recording state**
+- [x] **Step 1: Add imports and recording state**
 
 Add at the top of `new_entry_screen.dart`:
 ```dart
@@ -467,7 +467,7 @@ Timer? _recordingTimer;
 Duration _recordingDuration = Duration.zero;
 ```
 
-- [ ] **Step 2: Add recording methods**
+- [x] **Step 2: Add recording methods**
 
 Add these methods to `_NewEntryScreenState`:
 
@@ -533,7 +533,7 @@ void _removeRecording() {
 }
 ```
 
-- [ ] **Step 3: Add `_uploadAudio` method**
+- [x] **Step 3: Add `_uploadAudio` method**
 
 Add after `_uploadImages`:
 ```dart
@@ -544,7 +544,7 @@ Future<String?> _uploadAudio() async {
 }
 ```
 
-- [ ] **Step 4: Update `_postEntry` to include voice URL**
+- [x] **Step 4: Update `_postEntry` to include voice URL**
 
 In `_postEntry`, after image upload and before creating the entry, add audio upload:
 
@@ -574,7 +574,7 @@ final entry = await repo.createEntry(
 );
 ```
 
-- [ ] **Step 5: Update `_buildBottomBar` to show recording UI**
+- [x] **Step 5: Update `_buildBottomBar` to show recording UI**
 
 Replace the `_buildBottomBar` method. When `_isRecording`, show a recording bar instead of the normal bottom bar. When `_recordedAudioPath != null` (but not recording), show a preview chip.
 
@@ -787,7 +787,7 @@ Widget _buildBottomBar() {
   }
 ```
 
-- [ ] **Step 6: Add RecordingWaveformPainter**
+- [x] **Step 6: Add RecordingWaveformPainter**
 
 Add this class at the bottom of `new_entry_screen.dart`:
 
@@ -831,7 +831,7 @@ class _RecordingWaveformPainter extends CustomPainter {
 }
 ```
 
-- [ ] **Step 7: Add `path_provider` dependency**
+- [x] **Step 7: Add `path_provider` dependency**
 
 Add to `pubspec.yaml` under dependencies:
 ```yaml
@@ -840,12 +840,12 @@ Add to `pubspec.yaml` under dependencies:
 
 Run `flutter pub get`.
 
-- [ ] **Step 8: Run flutter analyze**
+- [x] **Step 8: Run flutter analyze**
 
 Run: `flutter analyze`
 Expected: Zero new errors.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add lib/features/journal/presentation/new_entry_screen.dart pubspec.yaml pubspec.lock
@@ -863,14 +863,14 @@ git commit -m "feat: add hold-to-record voice note in new entry screen"
 - Consumes: `VoiceNotePlayer` widget from Task 3
 - Produces: Replaces the static "Voice note" placeholder with the actual player
 
-- [ ] **Step 1: Add import for VoiceNotePlayer**
+- [x] **Step 1: Add import for VoiceNotePlayer**
 
 Add at the top of `journal_entry_card.dart`:
 ```dart
 import 'package:ourhub/features/journal/presentation/widgets/voice_note_player.dart';
 ```
 
-- [ ] **Step 2: Replace the static voice note placeholder**
+- [x] **Step 2: Replace the static voice note placeholder**
 
 Replace the static voice note section (lines 207-225 in the current file) with:
 
@@ -884,12 +884,12 @@ if (entry.voiceUrl != null) ...[
 ],
 ```
 
-- [ ] **Step 3: Run flutter analyze**
+- [x] **Step 3: Run flutter analyze**
 
 Run: `flutter analyze`
 Expected: Zero new errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add lib/features/journal/presentation/widgets/journal_entry_card.dart
@@ -900,17 +900,17 @@ git commit -m "feat: wire VoiceNotePlayer into journal entry card"
 
 ### Task 6: Run all checks
 
-- [ ] **Step 1: Run flutter analyze**
+- [x] **Step 1: Run flutter analyze**
 
 Run: `flutter analyze`
 Expected: Zero errors (infos from other files are acceptable).
 
-- [ ] **Step 2: Run server tests**
+- [x] **Step 2: Run server tests**
 
 Run: `cd server && python -m pytest tests/test_journal.py -v`
 Expected: 19 tests pass (no server changes made).
 
-- [ ] **Step 3: Verify all files compile**
+- [x] **Step 3: Verify all files compile**
 
 Run: `flutter build apk --debug 2>&1 | tail -5`
 Expected: Build succeeds or at least compiles without errors.

@@ -31,7 +31,7 @@ class AuthGate extends ConsumerWidget {
       data: (data) {
         if (data == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            context.go('/onboarding');
+            context.go('/pairing');
           });
           return const Scaffold(
             backgroundColor: NeuColors.background,
@@ -54,7 +54,7 @@ class AuthGate extends ConsumerWidget {
         debugPrint('$error');
         debugPrintStack(stackTrace: stackTrace);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          context.go('/onboarding');
+          context.go('/pairing');
         });
         return const Scaffold(
           backgroundColor: NeuColors.background,

@@ -11,23 +11,31 @@ class AuthRepository {
   final Dio _dio;
 
   Future<TokenResponse> register(String email, String password) async {
-    final response = await _dio.post(
-      '/auth/register',
-      data: {'email': email, 'password': password},
-    );
-    final tokenResponse = TokenResponse.fromJson(Map<String, dynamic>.from(response.data as Map));
-    await _saveTokens(tokenResponse);
-    return tokenResponse;
+    try {
+      final response = await _dio.post(
+        '/auth/register',
+        data: {'email': email, 'password': password},
+      );
+      final tokenResponse = TokenResponse.fromJson(Map<String, dynamic>.from(response.data as Map));
+      await _saveTokens(tokenResponse);
+      return tokenResponse;
+    } on DioException catch (err) {
+      throw Exception(_messageFromDioError(err));
+    }
   }
 
   Future<TokenResponse> login(String email, String password) async {
-    final response = await _dio.post(
-      '/auth/login',
-      data: {'email': email, 'password': password},
-    );
-    final tokenResponse = TokenResponse.fromJson(Map<String, dynamic>.from(response.data as Map));
-    await _saveTokens(tokenResponse);
-    return tokenResponse;
+    try {
+      final response = await _dio.post(
+        '/auth/login',
+        data: {'email': email, 'password': password},
+      );
+      final tokenResponse = TokenResponse.fromJson(Map<String, dynamic>.from(response.data as Map));
+      await _saveTokens(tokenResponse);
+      return tokenResponse;
+    } on DioException catch (err) {
+      throw Exception(_messageFromDioError(err));
+    }
   }
 
   Future<void> logout() async {
@@ -47,6 +55,23 @@ class AuthRepository {
     await prefs.setString('access_token', response.accessToken);
     await prefs.setString('refresh_token', response.refreshToken);
     await prefs.setInt('user_id', response.userId);
+  }
+
+  String _messageFromDioError(DioException err) {
+    final data = err.response?.data;
+    if (data is Map) {
+      final detail = data['detail'];
+      if (detail is List && detail.isNotEmpty) {
+        final first = detail.first;
+        if (first is Map && first['msg'] is String) {
+          return first['msg'] as String;
+        }
+      }
+      if (detail is String && detail.isNotEmpty) {
+        return detail;
+      }
+    }
+    return err.message ?? 'Request failed';
   }
 }
 

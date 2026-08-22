@@ -48,15 +48,19 @@ class OurUser {
 }
 
 class CoupleWithUser {
-  const CoupleWithUser({required this.couple, required this.user});
+  const CoupleWithUser({required this.couple, required this.user, this.partner});
 
   final Couple couple;
   final OurUser user;
+  final OurUser? partner;
 
   factory CoupleWithUser.fromJson(Map<String, dynamic> json) {
     return CoupleWithUser(
       couple: Couple.fromJson(Map<String, dynamic>.from(json['couple'] as Map)),
       user: OurUser.fromJson(Map<String, dynamic>.from(json['user'] as Map)),
+      partner: json['partner'] == null
+          ? null
+          : OurUser.fromJson(Map<String, dynamic>.from(json['partner'] as Map)),
     );
   }
 }

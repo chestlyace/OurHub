@@ -32,6 +32,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
+    if (_isRegister && _passwordController.text.length < 8) {
+      setState(() => _error = 'Password must be at least 8 characters');
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _error = null;

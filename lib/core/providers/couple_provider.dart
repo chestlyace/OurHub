@@ -16,3 +16,8 @@ final currentUserProvider = Provider<OurUser?>((ref) {
   final coupleWithUser = ref.watch(coupleWithUserProvider);
   return coupleWithUser.valueOrNull?.user;
 });
+
+final currentPartnerProvider = Provider<OurUser?>((ref) {
+  final coupleWithUser = ref.watch(coupleWithUserProvider);
+  return coupleWithUser.valueOrNull?.partner;
+});

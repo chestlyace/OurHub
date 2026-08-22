@@ -102,8 +102,20 @@ class JournalStreakResponse(BaseModel):
     longest_streak: int
 
 
-class MediaSignResponse(BaseModel):
-    signature: str
-    timestamp: int
-    api_key: str
+class MediaConfigResponse(BaseModel):
     cloud_name: str
+    upload_preset: str
+
+
+class StreakCalendarDay(BaseModel):
+    date: str
+    authors: List[int]
+    is_complete: bool
+
+
+class StreakCalendarResponse(BaseModel):
+    days: List[StreakCalendarDay]
+    current_streak: int
+    longest_streak: int
+    total_complete_days: int
+    partners: List[dict]
