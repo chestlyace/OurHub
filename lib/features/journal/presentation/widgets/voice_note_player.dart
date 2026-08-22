@@ -153,70 +153,73 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer>
         ? _position.inMilliseconds / _duration.inMilliseconds
         : 0.0;
 
+    // Countdown: show remaining time when playing, total when paused
+    final displayDuration =
+        _isPlaying ? (_duration - _position) : _duration;
+
     return NeuWell(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: _togglePlay,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: widget.accentColor.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Icon(
-                  _isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  size: 20,
-                  color: widget.accentColor,
+          // Play button + duration stacked vertically
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: _togglePlay,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: widget.accentColor.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Icon(
+                      _isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 20,
+                      color: widget.accentColor,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                _formatDuration(displayDuration),
+                style: AppTextStyles.labelCaps.copyWith(
+                  color: NeuColors.onSurfaceVariant,
+                  fontSize: 10,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
           const SizedBox(width: 8),
+          // Waveform
           Expanded(
             child: GestureDetector(
               onTapDown: _onSeekTap,
               onHorizontalDragUpdate: _onSeekDrag,
-              child: Column(
+              child: SizedBox(
                 key: _waveformKey,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final barWidth = constraints.maxWidth;
-                      const barHeight = 32.0;
-                      const bars = 40;
-
-                      return SizedBox(
-                        height: barHeight,
-                        child: CustomPaint(
-                          size: Size(barWidth, barHeight),
-                          painter: _WaveformPainter(
-                            progress: progress.clamp(0.0, 1.0),
-                            playedColor: widget.accentColor,
-                            unplayedColor:
-                                widget.accentColor.withValues(alpha: 0.2),
-                            barCount: bars,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                height: 32,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return CustomPaint(
+                      size: Size(constraints.maxWidth, 32),
+                      painter: _WaveformPainter(
+                        progress: progress.clamp(0.0, 1.0),
+                        playedColor: widget.accentColor,
+                        unplayedColor:
+                            widget.accentColor.withValues(alpha: 0.2),
+                        barCount: 40,
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            _formatDuration(_duration),
-            style: AppTextStyles.labelCaps.copyWith(
-              color: NeuColors.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
