@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
+import 'package:ourhub/shared/widgets/neu_toggle.dart';
+import 'package:ourhub/shared/widgets/neu_well.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/reading_plan.dart';
 
@@ -52,6 +54,13 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                 Text('${plan.doneChapters}/${plan.totalChapters}',
                     style: AppTextStyles.labelCaps
                         .copyWith(color: NeuColors.onSurfaceVariant)),
+                const SizedBox(width: 8),
+                NeuToggle(
+                  value: plan.reminderEnabled,
+                  onChanged: (val) => ref
+                      .read(readingPlansProvider.notifier)
+                      .setReminder(plan, val),
+                ),
               ]),
             ),
             const SizedBox(height: 8),
@@ -59,7 +68,7 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
             if (_expanded) ...[
               const SizedBox(height: 12),
               if (_loading)
-                const Center(child: CircularProgressIndicator())
+                const Center(child: CircularProgressIndicator(color: NeuColors.primary))
               else
                 ..._chapters.map((c) => _chapterRow(c)),
             ],
@@ -79,54 +88,69 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                 : NeuColors.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Row(children: [
-        Icon(c.aDone ? Icons.check_circle : Icons.circle_outlined,
-            color: c.aDone ? NeuColors.primary : NeuColors.onSurfaceVariant),
-        const SizedBox(width: 6),
-        Icon(c.bDone ? Icons.check_circle : Icons.circle_outlined,
-            color: c.bDone ? NeuColors.primary : NeuColors.onSurfaceVariant),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-              'Chapter ${c.chapterNumber} — due ${c.dueDate.toLocal().toString().split(' ')[0]}',
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface)),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9999),
-              border: Border.all(color: statusColor.withValues(alpha: 0.4))),
-          child: Text(c.status.name,
-              style: AppTextStyles.labelCaps.copyWith(color: statusColor)),
-        ),
-        IconButton(
-          icon: const Icon(Icons.check, size: 18),
-          onPressed: () async {
-            await ref
-                .read(readingPlansProvider.notifier)
-                .confirmChapter(widget.plan.id, c.chapterNumber);
-            await _loadChapters();
-          },
-        ),
-        if (c.status == ChapterStatus.missed)
+      child: NeuWell(
+        borderRadius: 12,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(children: [
+          Icon(c.aDone ? Icons.check_circle : Icons.circle_outlined,
+              color: c.aDone ? NeuColors.primary : NeuColors.onSurfaceVariant,
+              size: 18),
+          const SizedBox(width: 4),
+          Icon(c.bDone ? Icons.check_circle : Icons.circle_outlined,
+              color: c.bDone ? NeuColors.primary : NeuColors.onSurfaceVariant,
+              size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Chapter ${c.chapterNumber}',
+                    style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface)),
+                Text(
+                    'Due ${c.effectiveDueDate.toLocal().toString().split(' ')[0]}',
+                    style: AppTextStyles.labelCaps.copyWith(color: NeuColors.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9999),
+                border: Border.all(color: statusColor.withValues(alpha: 0.4))),
+            child: Text(c.status.name,
+                style: AppTextStyles.labelCaps.copyWith(color: statusColor)),
+          ),
+          const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.schedule, size: 18),
+            icon: const Icon(Icons.check, size: 18),
             onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: DateTime.now().add(const Duration(days: 1)),
-                firstDate: DateTime.now(),
-                lastDate: DateTime.now().add(const Duration(days: 365)),
-              );
-              if (picked != null) {
-                await ref
-                    .read(readingPlansProvider.notifier)
-                    .rescheduleChapter(widget.plan.id, c.chapterNumber, picked);
-                await _loadChapters();
-              }
+              await ref
+                  .read(readingPlansProvider.notifier)
+                  .confirmChapter(widget.plan.id, c.chapterNumber);
+              await _loadChapters();
             },
           ),
-      ]),
+          if (c.status == ChapterStatus.missed)
+            IconButton(
+              icon: const Icon(Icons.schedule, size: 18),
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: DateTime.now().add(const Duration(days: 1)),
+                  firstDate: DateTime.now(),
+                  lastDate: DateTime.now().add(const Duration(days: 365)),
+                );
+                if (picked != null) {
+                  await ref
+                      .read(readingPlansProvider.notifier)
+                      .rescheduleChapter(widget.plan.id, c.chapterNumber, picked);
+                  await _loadChapters();
+                }
+              },
+            ),
+        ]),
+      ),
     );
   }
 }
