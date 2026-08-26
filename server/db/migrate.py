@@ -56,6 +56,134 @@ DROP TRIGGER IF EXISTS journal_entry_notify ON journal_entries;
 CREATE TRIGGER journal_entry_notify
     AFTER INSERT ON journal_entries
     FOR EACH ROW EXECUTE FUNCTION notify_journal_entry();
+
+CREATE TABLE IF NOT EXISTS goals (
+    id               BIGSERIAL PRIMARY KEY,
+    couple_id        BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    owner_id         BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    title            TEXT NOT NULL,
+    description      TEXT,
+    period           TEXT NOT NULL DEFAULT 'monthly',
+    deadline         DATE,
+    reminder_cadence TEXT,
+    reminder_hour    INT,
+    reminder_minute  INT,
+    created_by       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_goal_period CHECK (period IN ('weekly', 'monthly', 'yearly')),
+    CONSTRAINT chk_reminder_cadence CHECK (reminder_cadence IN ('daily', 'weekly', 'monthly') OR reminder_cadence IS NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_goals_couple_created
+    ON goals(couple_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS goal_tasks (
+    id         BIGSERIAL PRIMARY KEY,
+    goal_id    BIGINT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    done       BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_goal_tasks_goal
+    ON goal_tasks(goal_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id                    BIGSERIAL PRIMARY KEY,
+    couple_id             BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    created_by            BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title                 TEXT NOT NULL,
+    start_at              TIMESTAMPTZ NOT NULL,
+    end_at                TIMESTAMPTZ,
+    all_day               BOOLEAN NOT NULL DEFAULT FALSE,
+    location              TEXT,
+    is_major              BOOLEAN NOT NULL DEFAULT FALSE,
+    reminder_lead_minutes INT,
+    google_event_id       TEXT,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_calendar_events_couple_start
+    ON calendar_events(couple_id, start_at);
+
+CREATE TABLE IF NOT EXISTS prayer_points (
+    id         BIGSERIAL PRIMARY KEY,
+    couple_id  BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    author_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    note       TEXT,
+    done       BOOLEAN NOT NULL DEFAULT FALSE,
+    done_at    TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_prayer_points_couple
+    ON prayer_points(couple_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS prayer_schedules (
+    id              BIGSERIAL PRIMARY KEY,
+    couple_id       BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    created_by      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title           TEXT NOT NULL,
+    weekdays        INT[] NOT NULL,
+    time            TIME NOT NULL,
+    grace_minutes   INT NOT NULL DEFAULT 60,
+    reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_weekdays CHECK (weekdays <@ ARRAY[0,1,2,3,4,5,6])
+);
+CREATE INDEX IF NOT EXISTS idx_prayer_schedules_couple
+    ON prayer_schedules(couple_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS prayer_confirmations (
+    id                  BIGSERIAL PRIMARY KEY,
+    schedule_id         BIGINT NOT NULL REFERENCES prayer_schedules(id) ON DELETE CASCADE,
+    occurrence_date     DATE NOT NULL,
+    a_user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    b_user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    a_done              BOOLEAN NOT NULL DEFAULT FALSE,
+    b_done              BOOLEAN NOT NULL DEFAULT FALSE,
+    rescheduled         BOOLEAN NOT NULL DEFAULT FALSE,
+    rescheduled_due_at  TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (schedule_id, occurrence_date)
+);
+CREATE INDEX IF NOT EXISTS idx_prayer_confirmations_schedule
+    ON prayer_confirmations(schedule_id, occurrence_date);
+
+CREATE TABLE IF NOT EXISTS reading_plans (
+    id               BIGSERIAL PRIMARY KEY,
+    couple_id        BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    created_by       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title            TEXT NOT NULL,
+    source_type      TEXT NOT NULL,
+    total_chapters   INT NOT NULL,
+    start_date       DATE NOT NULL,
+    end_date         DATE NOT NULL,
+    reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_source_type CHECK (source_type IN ('bible','book')),
+    CONSTRAINT chk_reading_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_total_chapters CHECK (total_chapters > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_reading_plans_couple
+    ON reading_plans(couple_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS reading_chapters (
+    id                    BIGSERIAL PRIMARY KEY,
+    plan_id               BIGINT NOT NULL REFERENCES reading_plans(id) ON DELETE CASCADE,
+    chapter_number        INT NOT NULL,
+    due_date              DATE NOT NULL,
+    a_user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    b_user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    a_done                BOOLEAN NOT NULL DEFAULT FALSE,
+    b_done                BOOLEAN NOT NULL DEFAULT FALSE,
+    rescheduled_due_date  DATE,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (plan_id, chapter_number)
+);
+CREATE INDEX IF NOT EXISTS idx_reading_chapters_plan
+    ON reading_chapters(plan_id, chapter_number);
 """
 
 
