@@ -262,8 +262,8 @@ async def test_streak_calendar_with_confirms(client):
                 "title": "Colossians",
                 "source_type": "bible",
                 "total_chapters": 1,
-                "start_date": "2026-09-15",
-                "end_date": "2026-09-15",
+                "start_date": _dt.date.today().isoformat(),
+                "end_date": _dt.date.today().isoformat(),
             },
             headers=_auth(alice),
         )
@@ -274,13 +274,15 @@ async def test_streak_calendar_with_confirms(client):
     await client.post(
         f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(bob)
     )
+    today = _dt.date.today()
     resp = await client.get(
         "/reading/streak/calendar",
-        params={"month": 9, "year": 2026},
+        params={"month": today.month, "year": today.year},
         headers=_auth(alice),
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["total_complete_days"] >= 1
-    day_15 = [d for d in data["days"] if d["date"] == "2026-09-15"][0]
-    assert day_15["is_complete"] is True
+    today_str = today.isoformat()
+    day_today = [d for d in data["days"] if d["date"] == today_str][0]
+    assert day_today["is_complete"] is True

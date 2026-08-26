@@ -1,3 +1,4 @@
+import datetime as _dt
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -256,13 +257,13 @@ async def test_streak_after_both_confirm(client):
             headers=_auth(alice),
         )
     ).json()
-    past_date = "2020-01-06"
+    today = _dt.date.today().isoformat()
     await client.post(
-        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        f"/prayer/schedules/{sched['id']}/occurrences/{today}/confirm",
         headers=_auth(alice),
     )
     await client.post(
-        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        f"/prayer/schedules/{sched['id']}/occurrences/{today}/confirm",
         headers=_auth(bob),
     )
     resp = await client.get("/prayer/streak", headers=_auth(alice))
