@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 import asyncpg
+import datetime as dt
 
 from auth.security import get_current_user
 from database import get_db
@@ -7,6 +8,10 @@ from models import (
     PrayerPointCreate,
     PrayerPointUpdate,
     PrayerPointResponse,
+    PrayerScheduleCreate,
+    PrayerScheduleResponse,
+    PrayerOccurrenceResponse,
+    PrayerRescheduleRequest,
     ReminderToggleRequest,
 )
 
@@ -133,3 +138,244 @@ async def delete_prayer_point(
     )
     if result == "DELETE 0":
         raise HTTPException(status_code=404, detail="Prayer point not found")
+
+
+SCHED_COLUMNS = (
+    "s.id, s.couple_id, s.created_by, s.title, s.weekdays, s.time, "
+    "s.grace_minutes, s.reminder_enabled"
+)
+
+# python weekday() Mon=0 .. Sun=6 matches our stored 0..6
+def _gen_occurrences(weekdays, from_d, to_d):
+    out = []
+    d = from_d
+    while d <= to_d:
+        if d.weekday() in weekdays:
+            out.append(d)
+        d += dt.timedelta(days=1)
+    return out
+
+
+def _status(effective_due, a_done, b_done, rescheduled, now):
+    if a_done and b_done:
+        return "done"
+    if rescheduled:
+        return "rescheduled"
+    if effective_due < now:
+        return "missed"
+    return "pending"
+
+
+@prayer_router.post("/schedules", response_model=PrayerScheduleResponse, status_code=201)
+async def create_schedule(
+    body: PrayerScheduleCreate,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    row = await db.fetchrow(
+        f"INSERT INTO prayer_schedules (couple_id, created_by, title, weekdays, time, grace_minutes) "
+        f"VALUES ($1, $2, $3, $4, $5, $6) RETURNING {SCHED_COLUMNS}",
+        couple_id,
+        user_id,
+        body.title,
+        body.weekdays,
+        body.time,
+        body.grace_minutes,
+    )
+    return _row_to_sched(row)
+
+
+@prayer_router.get("/schedules", response_model=dict)
+async def list_schedules(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    rows = await db.fetch(
+        f"SELECT {SCHED_COLUMNS} FROM prayer_schedules s WHERE s.couple_id = $1 ORDER BY s.created_at DESC",
+        couple_id,
+    )
+    return {"schedules": [_row_to_sched(r) for r in rows]}
+
+
+@prayer_router.get("/schedules/{schedule_id}/occurrences", response_model=dict)
+async def list_occurrences(
+    schedule_id: int,
+    from_: str | None = Query(None, alias="from"),
+    to: str | None = Query(None, alias="to"),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    sched = await db.fetchrow(
+        f"SELECT {SCHED_COLUMNS} FROM prayer_schedules s WHERE s.id = $1 AND s.couple_id = $2",
+        schedule_id,
+        couple_id,
+    )
+    if not sched:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    from_d = dt.date.fromisoformat(from_) if from_ else dt.date.today()
+    to_d = dt.date.fromisoformat(to) if to else from_d
+    now = dt.datetime.now(dt.timezone.utc)
+    days = _gen_occurrences(sched["weekdays"], from_d, to_d)
+    conf_rows = await db.fetch(
+        "SELECT * FROM prayer_confirmations WHERE schedule_id = $1 "
+        "AND occurrence_date >= $2 AND occurrence_date <= $3",
+        schedule_id,
+        from_d,
+        to_d,
+    )
+    conf_by_date = {r["occurrence_date"]: r for r in conf_rows}
+    a_id, b_id = await _partner_ids(db, couple_id)
+    out = []
+    for d in days:
+        base = dt.datetime.combine(d, sched["time"], tzinfo=dt.timezone.utc)
+        due = base + dt.timedelta(minutes=sched["grace_minutes"])
+        conf = conf_by_date.get(d)
+        a_done = bool(conf["a_done"]) if conf else False
+        b_done = bool(conf["b_done"]) if conf else False
+        rescheduled = bool(conf["rescheduled"]) if conf else False
+        eff_due = conf["rescheduled_due_at"] if (conf and conf["rescheduled_due_at"]) else due
+        status = _status(eff_due, a_done, b_done, rescheduled, now)
+        out.append(
+            PrayerOccurrenceResponse(
+                occurrence_date=d.isoformat(),
+                due_at=due.isoformat(),
+                effective_due_at=eff_due.isoformat(),
+                status=status,
+                a_done=a_done,
+                b_done=b_done,
+                rescheduled=rescheduled,
+            ).model_dump()
+        )
+    return {"occurrences": out}
+
+
+async def _ensure_conf(db, schedule_id, occurrence_date, a_id, b_id):
+    existing = await db.fetchrow(
+        "SELECT * FROM prayer_confirmations WHERE schedule_id = $1 AND occurrence_date = $2",
+        schedule_id,
+        occurrence_date,
+    )
+    if existing:
+        return existing
+    return await db.fetchrow(
+        "INSERT INTO prayer_confirmations (schedule_id, occurrence_date, a_user_id, b_user_id) "
+        "VALUES ($1, $2, $3, $4) RETURNING *",
+        schedule_id,
+        occurrence_date,
+        a_id,
+        b_id,
+    )
+
+
+@prayer_router.post(
+    "/schedules/{schedule_id}/occurrences/{occurrence_date}/confirm",
+    response_model=PrayerOccurrenceResponse,
+)
+async def confirm_occurrence(
+    schedule_id: int,
+    occurrence_date: str,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    sched = await db.fetchrow(
+        "SELECT id, time, grace_minutes FROM prayer_schedules WHERE id = $1 AND couple_id = $2",
+        schedule_id,
+        couple_id,
+    )
+    if not sched:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    a_id, b_id = await _partner_ids(db, couple_id)
+    if user_id not in (a_id, b_id):
+        raise HTTPException(status_code=403, detail="Not a member")
+    conf = await _ensure_conf(db, schedule_id, dt.date.fromisoformat(occurrence_date), a_id, b_id)
+    col = "a_done" if user_id == a_id else "b_done"
+    conf = await db.fetchrow(
+        f"UPDATE prayer_confirmations SET {col} = TRUE WHERE id = $1 RETURNING *",
+        conf["id"],
+    )
+    now = dt.datetime.now(dt.timezone.utc)
+    return _conf_to_occurrence(conf, sched, now)
+
+
+@prayer_router.post(
+    "/schedules/{schedule_id}/occurrences/{occurrence_date}/reschedule",
+    response_model=PrayerOccurrenceResponse,
+)
+async def reschedule_occurrence(
+    schedule_id: int,
+    occurrence_date: str,
+    body: PrayerRescheduleRequest,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    sched = await db.fetchrow(
+        "SELECT id, time, grace_minutes FROM prayer_schedules WHERE id = $1 AND couple_id = $2",
+        schedule_id,
+        couple_id,
+    )
+    if not sched:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    a_id, b_id = await _partner_ids(db, couple_id)
+    conf = await _ensure_conf(db, schedule_id, dt.date.fromisoformat(occurrence_date), a_id, b_id)
+    conf = await db.fetchrow(
+        "UPDATE prayer_confirmations SET rescheduled = TRUE, rescheduled_due_at = $1 "
+        "WHERE id = $2 RETURNING *",
+        body.to,
+        conf["id"],
+    )
+    now = dt.datetime.now(dt.timezone.utc)
+    return _conf_to_occurrence(conf, sched, now)
+
+
+@prayer_router.post("/schedules/{schedule_id}/reminder", response_model=PrayerScheduleResponse)
+async def toggle_reminder(
+    schedule_id: int,
+    body: ReminderToggleRequest,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    row = await db.fetchrow(
+        f"UPDATE prayer_schedules SET reminder_enabled = $1 WHERE id = $2 AND couple_id = $3 "
+        f"RETURNING {SCHED_COLUMNS}",
+        body.enabled,
+        schedule_id,
+        couple_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    return _row_to_sched(row)
+
+
+def _row_to_sched(row) -> PrayerScheduleResponse:
+    return PrayerScheduleResponse(
+        id=row["id"],
+        couple_id=row["couple_id"],
+        created_by=row["created_by"],
+        title=row["title"],
+        weekdays=row["weekdays"],
+        time=row["time"].strftime("%H:%M"),
+        grace_minutes=row["grace_minutes"],
+        reminder_enabled=row["reminder_enabled"],
+    )
+
+
+def _conf_to_occurrence(conf, sched, now):
+    base = dt.datetime.combine(conf["occurrence_date"], sched["time"], tzinfo=dt.timezone.utc)
+    due = base + dt.timedelta(minutes=sched["grace_minutes"])
+    eff = conf["rescheduled_due_at"] if conf["rescheduled_due_at"] else due
+    status = _status(eff, conf["a_done"], conf["b_done"], conf["rescheduled"], now)
+    return PrayerOccurrenceResponse(
+        occurrence_date=conf["occurrence_date"].isoformat(),
+        due_at=due.isoformat(),
+        effective_due_at=eff.isoformat(),
+        status=status,
+        a_done=bool(conf["a_done"]),
+        b_done=bool(conf["b_done"]),
+        rescheduled=bool(conf["rescheduled"]),
+    )

@@ -80,3 +80,97 @@ async def test_other_couple_cannot_see_prayer_points(client):
     resp = await client.get("/prayer/points", headers=_auth(token_b))
     assert resp.status_code == 200
     assert all(p["id"] != created["id"] for p in resp.json()["points"])
+
+
+import datetime as dt
+
+
+async def test_create_schedule_and_generate_occurrences(client):
+    token = await _register_and_get_token(client, "s1@c.com")
+    await _create_couple(client, token)
+    sched = (
+        await client.post(
+            "/prayer/schedules",
+            json={"title": "Morning", "weekdays": [0, 2, 4], "time": "08:00", "grace_minutes": 60},
+            headers=_auth(token),
+        )
+    ).json()
+    assert sched["weekdays"] == [0, 2, 4]
+    assert sched["time"] == "08:00"
+    occ = (
+        await client.get(
+            f"/prayer/schedules/{sched['id']}/occurrences",
+            params={"from": "2026-09-01", "to": "2026-09-07"},
+            headers=_auth(token),
+        )
+    ).json()
+    # Sep 1 2026 is Tue(1); weekdays 0,2,4 => Mon/Wed/Fri within Sep 1-7
+    # => 9/2(Wed), 9/4(Fri), 9/7(Mon). (Plan text listed 9/6 in error; 9/6 is a Sunday.)
+    dates = {o["occurrence_date"] for o in occ["occurrences"]}
+    assert dates == {"2026-09-02", "2026-09-04", "2026-09-07"}
+    assert all(o["status"] == "pending" for o in occ["occurrences"])
+
+
+async def test_dual_confirm_required_and_missed(client):
+    alice = await _register_and_get_token(client, "s2a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "s2b@c.com")
+    await client.post(
+        "/couples/join", json={"invite_code": couple["invite_code"], "name": "Bob"}, headers=_auth(bob)
+    )
+    sched = (
+        await client.post(
+            "/prayer/schedules", json={"title": "Evening", "weekdays": [0], "time": "20:00"},
+            headers=_auth(alice),
+        )
+    ).json()
+    # occurrence for a past Monday well beyond grace
+    past = "2020-01-06"  # Monday
+    only_alice = await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past}/confirm", headers=_auth(alice)
+    )
+    assert only_alice.json()["status"] != "done"
+    assert only_alice.json()["a_done"] is True
+    bob_conf = await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past}/confirm", headers=_auth(bob)
+    )
+    assert bob_conf.json()["status"] == "done"
+    # a third occurrence in the past with only one confirm => missed
+    past2 = "2020-01-13"
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past2}/confirm", headers=_auth(alice)
+    )
+    occ = (
+        await client.get(
+            f"/prayer/schedules/{sched['id']}/occurrences",
+            params={"from": "2020-01-13", "to": "2020-01-13"}, headers=_auth(alice),
+        )
+    ).json()
+    assert occ["occurrences"][0]["status"] == "missed"
+
+
+async def test_reschedule_moves_effective_due(client):
+    token = await _register_and_get_token(client, "s3@c.com")
+    await _create_couple(client, token)
+    sched = (
+        await client.post(
+            "/prayer/schedules", json={"title": "Noon", "weekdays": [1], "time": "12:00"},
+            headers=_auth(token),
+        )
+    ).json()
+    resp = await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/2026-09-08/reschedule",
+        json={"to": "2026-09-09T12:00:00+00:00"},
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["rescheduled"] is True
+    assert resp.json()["status"] == "rescheduled"
+    occ = (
+        await client.get(
+            f"/prayer/schedules/{sched['id']}/occurrences",
+            params={"from": "2026-09-08", "to": "2026-09-09"}, headers=_auth(token),
+        )
+    ).json()
+    by_date = {o["occurrence_date"]: o for o in occ["occurrences"]}
+    assert by_date["2026-09-08"]["effective_due_at"] == "2026-09-09T12:00:00+00:00"
