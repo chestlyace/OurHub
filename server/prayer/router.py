@@ -15,6 +15,9 @@ from models import (
     PrayerOccurrenceResponse,
     PrayerRescheduleRequest,
     ReminderToggleRequest,
+    StreakCalendarDay,
+    StreakCalendarPartner,
+    StreakCalendarResponse,
     StreakResponse,
 )
 
@@ -482,4 +485,122 @@ async def prayer_streak(
     return StreakResponse(
         current_streak=current_streak,
         longest_streak=longest_streak,
+    )
+
+
+@prayer_router.get("/streak/calendar", response_model=StreakCalendarResponse)
+async def prayer_streak_calendar(
+    month: int = Query(None, ge=1, le=12),
+    year: int = Query(None, ge=2020, le=2100),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    today = date.today()
+    m = month or today.month
+    y = year or today.year
+    first_day = date(y, m, 1)
+    if m == 12:
+        last_day = date(y + 1, 1, 1) - timedelta(days=1)
+    else:
+        last_day = date(y, m + 1, 1) - timedelta(days=1)
+
+    members = await db.fetch(
+        "SELECT user_id, name, favorite_color FROM couple_members WHERE couple_id = $1",
+        couple_id,
+    )
+    partner_ids = [m["user_id"] for m in members]
+
+    month_rows = await db.fetch(
+        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
+        "FROM prayer_confirmations pc "
+        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
+        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
+        "AND pc.occurrence_date >= $2 AND pc.occurrence_date <= $3",
+        couple_id, first_day, last_day,
+    )
+
+    month_authors: dict[date, set[int]] = {}
+    for row in month_rows:
+        d = row["day"]
+        if d not in month_authors:
+            month_authors[d] = set()
+        month_authors[d].add(row["a_user_id"])
+        month_authors[d].add(row["b_user_id"])
+
+    all_rows = await db.fetch(
+        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
+        "FROM prayer_confirmations pc "
+        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
+        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
+        "GROUP BY pc.occurrence_date, pc.a_user_id, pc.b_user_id",
+        couple_id,
+    )
+
+    all_authors: dict[date, set[int]] = {}
+    for row in all_rows:
+        d = row["day"]
+        if d not in all_authors:
+            all_authors[d] = set()
+        all_authors[d].add(row["a_user_id"])
+        all_authors[d].add(row["b_user_id"])
+
+    complete_days = sorted(
+        d for d, authors in all_authors.items()
+        if all(pid in authors for pid in partner_ids)
+    )
+
+    current_streak = 0
+    if complete_days:
+        check_date = today
+        while check_date in all_authors and all(
+            pid in all_authors[check_date] for pid in partner_ids
+        ):
+            current_streak += 1
+            check_date -= timedelta(days=1)
+        if current_streak == 0:
+            yesterday = today - timedelta(days=1)
+            check_date = yesterday
+            while check_date in all_authors and all(
+                pid in all_authors[check_date] for pid in partner_ids
+            ):
+                current_streak += 1
+                check_date -= timedelta(days=1)
+
+    longest_streak = 1
+    run = 1
+    for i in range(1, len(complete_days)):
+        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
+            run += 1
+            longest_streak = max(longest_streak, run)
+        else:
+            run = 1
+    longest_streak = max(longest_streak, current_streak) if complete_days else 0
+
+    days = []
+    d = first_day
+    while d <= last_day:
+        authors = list(month_authors.get(d, set()))
+        days.append(StreakCalendarDay(
+            date=d.isoformat(),
+            authors=authors,
+            is_complete=all(pid in authors for pid in partner_ids),
+        ))
+        d += timedelta(days=1)
+
+    partners = [
+        StreakCalendarPartner(
+            user_id=m["user_id"],
+            name=m["name"],
+            favorite_color=m.get("favorite_color"),
+        )
+        for m in members
+    ]
+
+    return StreakCalendarResponse(
+        days=days,
+        current_streak=current_streak,
+        longest_streak=longest_streak,
+        total_complete_days=len(complete_days),
+        partners=partners,
     )
