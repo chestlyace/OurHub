@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
+import 'package:ourhub/shared/widgets/neu_weekday_selector.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/prayer_schedule.dart';
 import 'occurrence_row.dart';
@@ -40,7 +41,6 @@ class _PrayerScheduleCardState extends ConsumerState<PrayerScheduleCard> {
 
   @override
   Widget build(BuildContext context) {
-    final wdNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: NeuCard(
@@ -58,13 +58,9 @@ class _PrayerScheduleCardState extends ConsumerState<PrayerScheduleCard> {
                       .copyWith(color: NeuColors.onSurfaceVariant)),
             ]),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: widget.schedule.weekdays
-                  .map((wd) => Chip(
-                      label: Text(wdNames[wd]),
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap))
-                  .toList(),
+            NeuWeekdaySelector(
+              selected: widget.schedule.weekdays,
+              onChanged: (_) {},
             ),
             const SizedBox(height: 12),
             if (_loading)

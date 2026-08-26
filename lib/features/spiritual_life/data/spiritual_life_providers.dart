@@ -45,6 +45,28 @@ class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> 
     }
   }
 
+  Future<void> toggleA(PrayerPoint p) async {
+    try {
+      final updated = await _repo.updatePoint(
+          p.id, PrayerPointUpdate(aDone: !p.aDone));
+      state = state.whenData((list) =>
+          list.map((e) => e.id == p.id ? updated : e).toList());
+    } catch (_) {
+      await load();
+    }
+  }
+
+  Future<void> toggleB(PrayerPoint p) async {
+    try {
+      final updated = await _repo.updatePoint(
+          p.id, PrayerPointUpdate(bDone: !p.bDone));
+      state = state.whenData((list) =>
+          list.map((e) => e.id == p.id ? updated : e).toList());
+    } catch (_) {
+      await load();
+    }
+  }
+
   Future<void> remove(int id) async {
     state = state.whenData((list) => list.where((e) => e.id != id).toList());
     try {

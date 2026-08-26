@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/confirmation_row.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/neu_toggle.dart';
+import 'package:ourhub/shared/widgets/neu_well.dart';
 import '../data/spiritual_life_providers.dart';
+import '../domain/prayer_point.dart';
+import 'add_prayer_schedule_sheet.dart';
 import 'prayer_schedule_card.dart';
 
 class PrayerTab extends ConsumerWidget {
@@ -24,7 +27,22 @@ class PrayerTab extends ConsumerWidget {
           points.when(
             data: (list) => Column(
               children: [
-                ...list.map((p) => _pointCard(context, ref, p)),
+                if (list.isEmpty)
+                  NeuWell(
+                    borderRadius: 32,
+                    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                    child: Center(
+                      child: Text(
+                        'No prayer points yet.\nAdd one to get started!',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyMd.copyWith(
+                          color: NeuColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  ...list.map((p) => _pointCard(context, ref, p)),
                 const SizedBox(height: 8),
                 GestureDetector(
                   onTap: () => _addPoint(context, ref),
@@ -43,13 +61,43 @@ class PrayerTab extends ConsumerWidget {
             error: (e, _) => const Text('Could not load points'),
           ),
           const SizedBox(height: 28),
-          Text('Prayer Schedules',
-              style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+          Row(
+            children: [
+              Text('Prayer Schedules',
+                  style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => _addSchedule(context, ref),
+                child: Row(children: [
+                  const Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Text('New Schedule', style: AppTextStyles.labelCaps),
+                ]),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           schedules.when(
-            data: (list) => Column(
-              children: list.map((s) => PrayerScheduleCard(schedule: s)).toList(),
-            ),
+            data: (list) {
+              if (list.isEmpty) {
+                return NeuWell(
+                  borderRadius: 32,
+                  padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                  child: Center(
+                    child: Text(
+                      'No schedules yet.\nCreate one to build a prayer rhythm!',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodyMd.copyWith(
+                        color: NeuColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                children: list.map((s) => PrayerScheduleCard(schedule: s)).toList(),
+              );
+            },
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => const Text('Could not load schedules'),
           ),
@@ -58,35 +106,45 @@ class PrayerTab extends ConsumerWidget {
     );
   }
 
-  Widget _pointCard(BuildContext context, WidgetRef ref, dynamic p) {
+  Widget _pointCard(BuildContext context, WidgetRef ref, PrayerPoint p) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: NeuCard(
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.title,
-                      style: AppTextStyles.headlineSm
-                          .copyWith(color: NeuColors.onSurface)),
-                  if (p.note != null && p.note!.isNotEmpty)
-                    Text(p.note!,
-                        style: AppTextStyles.bodyMd
-                            .copyWith(color: NeuColors.onSurfaceVariant)),
-                  if (p.authorName != null)
-                    Text('Added by ${p.authorName}',
-                        style: AppTextStyles.bodyMd.copyWith(
-                            color: NeuColors.onSurfaceVariant, fontSize: 13)),
-                ],
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.title,
+                          style: AppTextStyles.headlineSm
+                              .copyWith(color: NeuColors.onSurface)),
+                      if (p.note != null && p.note!.isNotEmpty)
+                        Text(p.note!,
+                            style: AppTextStyles.bodyMd
+                                .copyWith(color: NeuColors.onSurfaceVariant)),
+                      if (p.authorName != null)
+                        Text('Added by ${p.authorName}',
+                            style: AppTextStyles.bodyMd.copyWith(
+                                color: NeuColors.onSurfaceVariant, fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            NeuToggle(
-                value: p.done,
-                onChanged: (_) =>
-                    ref.read(prayerPointsProvider.notifier).toggle(p)),
+            const SizedBox(height: 10),
+            ConfirmationRow(
+              aDone: p.aDone,
+              bDone: p.bDone,
+              onToggleA: () =>
+                  ref.read(prayerPointsProvider.notifier).toggleA(p),
+              onToggleB: () =>
+                  ref.read(prayerPointsProvider.notifier).toggleB(p),
+            ),
           ],
         ),
       ),
@@ -117,6 +175,15 @@ class PrayerTab extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+
+  void _addSchedule(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AddPrayerScheduleSheet(),
     );
   }
 }

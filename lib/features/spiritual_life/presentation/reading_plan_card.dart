@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
+import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/reading_plan.dart';
 
@@ -54,7 +55,7 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
               ]),
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: plan.progressPct / 100, color: NeuColors.primary),
+            NeuProgressBar(progress: plan.progressPct.toDouble()),
             if (_expanded) ...[
               const SizedBox(height: 12),
               if (_loading)

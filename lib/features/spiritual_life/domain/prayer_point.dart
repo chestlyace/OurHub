@@ -67,14 +67,18 @@ class PrayerPoint {
 }
 
 class PrayerPointUpdate {
-  const PrayerPointUpdate({this.title, this.note, this.done});
+  const PrayerPointUpdate({this.title, this.note, this.done, this.aDone, this.bDone});
   final String? title;
   final String? note;
   final bool? done;
+  final bool? aDone;
+  final bool? bDone;
 
   Map<String, dynamic> toJson() => {
         if (title != null) 'title': title,
         if (note != null) 'note': note,
         if (done != null) 'done': done,
+        if (aDone != null) 'a_done': aDone,
+        if (bDone != null) 'b_done': bDone,
       };
 }
