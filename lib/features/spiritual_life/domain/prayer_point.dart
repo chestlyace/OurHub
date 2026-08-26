@@ -6,7 +6,8 @@ class PrayerPoint {
     this.authorName,
     required this.title,
     this.note,
-    required this.done,
+    required this.aDone,
+    required this.bDone,
     this.doneAt,
     required this.createdAt,
   });
@@ -17,9 +18,12 @@ class PrayerPoint {
   final String? authorName;
   final String title;
   final String? note;
-  final bool done;
+  final bool aDone;
+  final bool bDone;
   final DateTime? doneAt;
   final DateTime createdAt;
+
+  bool get done => aDone && bDone;
 
   factory PrayerPoint.fromJson(Map<String, dynamic> json) => PrayerPoint(
         id: json['id'] as int,
@@ -28,7 +32,8 @@ class PrayerPoint {
         authorName: json['author_name'] as String?,
         title: json['title'] as String,
         note: json['note'] as String?,
-        done: json['done'] as bool,
+        aDone: json['a_done'] as bool,
+        bDone: json['b_done'] as bool,
         doneAt: json['done_at'] == null
             ? null
             : DateTime.parse(json['done_at'] as String),
@@ -42,7 +47,8 @@ class PrayerPoint {
     String? authorName,
     String? title,
     String? note,
-    bool? done,
+    bool? aDone,
+    bool? bDone,
     DateTime? doneAt,
     DateTime? createdAt,
   }) =>
@@ -53,7 +59,8 @@ class PrayerPoint {
         authorName: authorName ?? this.authorName,
         title: title ?? this.title,
         note: note ?? this.note,
-        done: done ?? this.done,
+        aDone: aDone ?? this.aDone,
+        bDone: bDone ?? this.bDone,
         doneAt: doneAt ?? this.doneAt,
         createdAt: createdAt ?? this.createdAt,
       );
