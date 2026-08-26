@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Optional
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -119,3 +120,212 @@ class StreakCalendarResponse(BaseModel):
     longest_streak: int
     total_complete_days: int
     partners: List[dict]
+
+
+class CreateGoalRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    owner_type: Literal["mine", "joint"]
+    period: Literal["weekly", "monthly", "yearly"] = "monthly"
+    deadline: date | None = None
+
+
+class UpdateGoalRequest(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = None
+    period: Literal["weekly", "monthly", "yearly"] | None = None
+    deadline: date | None = None
+    reminder_cadence: Literal["daily", "weekly", "monthly"] | None = None
+    reminder_hour: int | None = Field(None, ge=0, le=23)
+    reminder_minute: int | None = Field(None, ge=0, le=59)
+
+
+class GoalTaskResponse(BaseModel):
+    id: int
+    goal_id: int
+    title: str
+    done: bool
+    sort_order: int
+
+
+class GoalResponse(BaseModel):
+    id: int
+    couple_id: int
+    owner_id: int | None
+    owner_type: Literal["mine", "his", "joint"]
+    title: str
+    description: str | None
+    period: str
+    deadline: date | None
+    reminder_cadence: str | None
+    reminder_hour: int | None
+    reminder_minute: int | None
+    progress_pct: int
+    done_count: int
+    total_count: int
+    created_at: datetime
+
+
+class GoalDetailResponse(GoalResponse):
+    tasks: List[GoalTaskResponse] = []
+
+
+class GoalListResponse(BaseModel):
+    goals: List[GoalResponse]
+    total: int
+
+
+class TaskCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class TaskUpdateRequest(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    done: bool | None = None
+
+
+class CreateCalendarEventRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    start_at: datetime
+    end_at: datetime | None = None
+    all_day: bool = False
+    location: str | None = Field(None, max_length=300)
+    is_major: bool = False
+    reminder_lead_minutes: int | None = Field(None, ge=0, le=43200)
+
+
+class UpdateCalendarEventRequest(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    all_day: bool | None = None
+    location: str | None = Field(None, max_length=300)
+    is_major: bool | None = None
+    reminder_lead_minutes: int | None = Field(None, ge=0, le=43200)
+
+
+class CalendarEventResponse(BaseModel):
+    id: int
+    couple_id: int
+    created_by: int
+    title: str
+    start_at: datetime
+    end_at: datetime | None
+    all_day: bool
+    location: str | None
+    is_major: bool
+    reminder_lead_minutes: int | None
+    google_event_id: str | None
+
+
+class CalendarEventListResponse(BaseModel):
+    events: List[CalendarEventResponse]
+    total: int
+
+
+class GoogleExportRequest(BaseModel):
+    google_event_id: str = Field(min_length=1, max_length=255)
+
+
+# ---- Spiritual Life: Prayer ----
+class PrayerPointCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    note: str | None = None
+
+
+class PrayerPointUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    note: str | None = None
+    done: bool | None = None
+
+
+class PrayerPointResponse(BaseModel):
+    id: int
+    couple_id: int
+    author_id: int
+    author_name: str | None = None
+    title: str
+    note: str | None = None
+    done: bool
+    done_at: datetime | None = None
+    created_at: datetime
+
+
+class PrayerScheduleCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    weekdays: List[int]
+    time: str  # "HH:MM"
+    grace_minutes: int = 60
+
+
+class PrayerScheduleResponse(BaseModel):
+    id: int
+    couple_id: int
+    created_by: int
+    title: str
+    weekdays: List[int]
+    time: str
+    grace_minutes: int
+    reminder_enabled: bool
+
+
+class PrayerOccurrenceResponse(BaseModel):
+    occurrence_date: str  # "YYYY-MM-DD"
+    due_at: str  # ISO datetime
+    effective_due_at: str
+    status: str  # pending | done | missed | rescheduled
+    a_done: bool
+    b_done: bool
+    rescheduled: bool
+
+
+class PrayerConfirmResponse(BaseModel):
+    occurrence_date: str
+    a_done: bool
+    b_done: bool
+    status: str
+
+
+class PrayerRescheduleRequest(BaseModel):
+    to: datetime  # ISO datetime
+
+
+class ReminderToggleRequest(BaseModel):
+    enabled: bool
+
+
+# ---- Spiritual Life: Reading ----
+class ReadingPlanCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    source_type: Literal["bible", "book"]
+    total_chapters: int = Field(ge=1, le=1500)
+    start_date: date
+    end_date: date
+
+
+class ReadingPlanResponse(BaseModel):
+    id: int
+    couple_id: int
+    created_by: int
+    title: str
+    source_type: str
+    total_chapters: int
+    start_date: date
+    end_date: date
+    reminder_enabled: bool
+    done_chapters: int
+    progress_pct: int
+
+
+class ReadingChapterResponse(BaseModel):
+    chapter_number: int
+    due_date: date
+    effective_due_date: date
+    status: str  # pending | done | missed | rescheduled
+    a_done: bool
+    b_done: bool
+    rescheduled: bool
+
+
+class ReadingRescheduleRequest(BaseModel):
+    to: date  # "YYYY-MM-DD"
