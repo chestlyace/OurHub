@@ -1,0 +1,292 @@
+from fastapi import APIRouter, Depends, HTTPException
+import asyncpg
+import datetime as dt
+
+from auth.security import get_current_user
+from database import get_db
+from models import (
+    ReadingPlanCreate,
+    ReadingPlanResponse,
+    ReadingChapterResponse,
+    ReadingRescheduleRequest,
+    ReminderToggleRequest,
+)
+
+reading_router = APIRouter(prefix="/reading", tags=["reading"])
+
+
+async def _get_couple_id(db: asyncpg.Connection, user_id: int) -> int:
+    row = await db.fetchrow(
+        "SELECT couple_id FROM couple_members WHERE user_id = $1",
+        user_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Not part of a couple")
+    return row["couple_id"]
+
+
+async def _partner_ids(db: asyncpg.Connection, couple_id: int):
+    rows = await db.fetch(
+        "SELECT user_id FROM couple_members WHERE couple_id = $1 ORDER BY user_id ASC",
+        couple_id,
+    )
+    ids = [r["user_id"] for r in rows]
+    return (ids[0], ids[1]) if len(ids) == 2 else (ids[0], ids[0])
+
+
+def _spread_due(start_date, end_date, total):
+    days = (end_date - start_date).days
+    step = days / max(1, total - 1) if total > 1 else 0
+    out = []
+    for i in range(total):
+        d = start_date + dt.timedelta(days=round(step * i))
+        if d > end_date:  # clamp to end on shorter months
+            d = end_date
+        out.append(d)
+    return out
+
+
+def _chapter_status(effective_due, a_done, b_done, rescheduled, now):
+    if a_done and b_done:
+        return "done"
+    if rescheduled:
+        return "rescheduled"
+    if effective_due < now.date():
+        return "missed"
+    return "pending"
+
+
+PLAN_COLUMNS = (
+    "id, couple_id, created_by, title, source_type, total_chapters, "
+    "start_date, end_date, reminder_enabled"
+)
+
+
+def _row_to_plan(row, done_chapters: int = 0) -> ReadingPlanResponse:
+    total = row["total_chapters"]
+    return ReadingPlanResponse(
+        id=row["id"],
+        couple_id=row["couple_id"],
+        created_by=row["created_by"],
+        title=row["title"],
+        source_type=row["source_type"],
+        total_chapters=total,
+        start_date=row["start_date"],
+        end_date=row["end_date"],
+        reminder_enabled=row["reminder_enabled"],
+        done_chapters=done_chapters,
+        progress_pct=round(100 * done_chapters / total) if total else 0,
+    )
+
+
+@reading_router.post("/plans", response_model=ReadingPlanResponse, status_code=201)
+async def create_plan(
+    body: ReadingPlanCreate,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    async with db.transaction():
+        plan = await db.fetchrow(
+            f"INSERT INTO reading_plans (couple_id, created_by, title, source_type, total_chapters, start_date, end_date) "
+            f"VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {PLAN_COLUMNS}",
+            couple_id,
+            user_id,
+            body.title,
+            body.source_type,
+            body.total_chapters,
+            body.start_date,
+            body.end_date,
+        )
+        a_id, b_id = await _partner_ids(db, couple_id)
+        due_dates = _spread_due(body.start_date, body.end_date, body.total_chapters)
+        for i, d in enumerate(due_dates, start=1):
+            await db.execute(
+                "INSERT INTO reading_chapters (plan_id, chapter_number, due_date, a_user_id, b_user_id) "
+                "VALUES ($1,$2,$3,$4,$5)",
+                plan["id"],
+                i,
+                d,
+                a_id,
+                b_id,
+            )
+    return _row_to_plan(plan, done_chapters=0)
+
+
+@reading_router.get("/plans", response_model=dict)
+async def list_plans(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    rows = await db.fetch(
+        "SELECT p.id, p.couple_id, p.created_by, p.title, p.source_type, p.total_chapters, "
+        "p.start_date, p.end_date, p.reminder_enabled, "
+        "COUNT(rc.id) FILTER (WHERE rc.a_done AND rc.b_done) AS done_chapters "
+        "FROM reading_plans p LEFT JOIN reading_chapters rc ON rc.plan_id = p.id "
+        "WHERE p.couple_id = $1 GROUP BY p.id ORDER BY p.created_at DESC",
+        couple_id,
+    )
+    return {"plans": [_row_to_plan(r) for r in rows]}
+
+
+@reading_router.get("/plans/{plan_id}", response_model=dict)
+async def get_plan(
+    plan_id: int,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    plan = await db.fetchrow(
+        f"SELECT {PLAN_COLUMNS} FROM reading_plans WHERE id = $1 AND couple_id = $2",
+        plan_id,
+        couple_id,
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    now = dt.datetime.now(dt.timezone.utc)
+    ch_rows = await db.fetch(
+        "SELECT * FROM reading_chapters WHERE plan_id = $1 ORDER BY chapter_number",
+        plan_id,
+    )
+    chapters = []
+    done = 0
+    for c in ch_rows:
+        eff = c["rescheduled_due_date"] or c["due_date"]
+        st = _chapter_status(eff, c["a_done"], c["b_done"], bool(c["rescheduled_due_date"]), now)
+        if st == "done":
+            done += 1
+        chapters.append(
+            ReadingChapterResponse(
+                chapter_number=c["chapter_number"],
+                due_date=c["due_date"],
+                effective_due_date=eff,
+                status=st,
+                a_done=bool(c["a_done"]),
+                b_done=bool(c["b_done"]),
+                rescheduled=bool(c["rescheduled_due_date"]),
+            ).model_dump()
+        )
+    resp = _row_to_plan(plan, done_chapters=done)
+    return {**resp.model_dump(), "chapters": chapters}
+
+
+@reading_router.delete("/plans/{plan_id}", status_code=204)
+async def delete_plan(
+    plan_id: int,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    result = await db.execute(
+        "DELETE FROM reading_plans WHERE id = $1 AND couple_id = $2",
+        plan_id,
+        couple_id,
+    )
+    if result == "DELETE 0":
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+
+async def _chapter_op(db, plan_id, chapter_number, user_id, done_flag=None, reschedule_to=None):
+    couple_id = await _get_couple_id(db, user_id)
+    plan = await db.fetchrow(
+        "SELECT id FROM reading_plans WHERE id = $1 AND couple_id = $2",
+        plan_id,
+        couple_id,
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    ch = await db.fetchrow(
+        "SELECT rc.* FROM reading_chapters rc JOIN reading_plans p ON p.id = rc.plan_id "
+        "WHERE rc.plan_id = $1 AND rc.chapter_number = $2",
+        plan_id,
+        chapter_number,
+    )
+    if not ch:
+        raise HTTPException(status_code=404, detail="Chapter not found")
+    a_id, b_id = await _partner_ids(db, couple_id)
+    if done_flag is not None:
+        col = "a_done" if user_id == a_id else "b_done"
+        ch = await db.fetchrow(
+            f"UPDATE reading_chapters SET {col} = $1 WHERE id = $2 RETURNING *",
+            done_flag,
+            ch["id"],
+        )
+    if reschedule_to is not None:
+        ch = await db.fetchrow(
+            "UPDATE reading_chapters SET rescheduled_due_date = $1 WHERE id = $2 RETURNING *",
+            reschedule_to,
+            ch["id"],
+        )
+    return ch
+
+
+@reading_router.post(
+    "/plans/{plan_id}/chapters/{chapter_number}/confirm",
+    response_model=ReadingChapterResponse,
+)
+async def confirm_chapter(
+    plan_id: int,
+    chapter_number: int,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    ch = await _chapter_op(db, plan_id, chapter_number, user_id, done_flag=True)
+    now = dt.datetime.now(dt.timezone.utc)
+    eff = ch["rescheduled_due_date"] or ch["due_date"]
+    st = _chapter_status(eff, ch["a_done"], ch["b_done"], bool(ch["rescheduled_due_date"]), now)
+    return ReadingChapterResponse(
+        chapter_number=ch["chapter_number"],
+        due_date=ch["due_date"],
+        effective_due_date=eff,
+        status=st,
+        a_done=bool(ch["a_done"]),
+        b_done=bool(ch["b_done"]),
+        rescheduled=bool(ch["rescheduled_due_date"]),
+    )
+
+
+@reading_router.post(
+    "/plans/{plan_id}/chapters/{chapter_number}/reschedule",
+    response_model=ReadingChapterResponse,
+)
+async def reschedule_chapter(
+    plan_id: int,
+    chapter_number: int,
+    body: ReadingRescheduleRequest,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    ch = await _chapter_op(db, plan_id, chapter_number, user_id, reschedule_to=body.to)
+    now = dt.datetime.now(dt.timezone.utc)
+    eff = ch["rescheduled_due_date"] or ch["due_date"]
+    st = _chapter_status(eff, ch["a_done"], ch["b_done"], True, now)
+    return ReadingChapterResponse(
+        chapter_number=ch["chapter_number"],
+        due_date=ch["due_date"],
+        effective_due_date=eff,
+        status=st,
+        a_done=bool(ch["a_done"]),
+        b_done=bool(ch["b_done"]),
+        rescheduled=True,
+    )
+
+
+@reading_router.post("/plans/{plan_id}/reminder", response_model=ReadingPlanResponse)
+async def toggle_reminder(
+    plan_id: int,
+    body: ReminderToggleRequest,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    plan = await db.fetchrow(
+        f"UPDATE reading_plans SET reminder_enabled = $1 WHERE id = $2 AND couple_id = $3 "
+        f"RETURNING {PLAN_COLUMNS}",
+        body.enabled,
+        plan_id,
+        couple_id,
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _row_to_plan(plan, done_chapters=0)
