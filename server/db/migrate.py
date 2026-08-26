@@ -186,7 +186,36 @@ CREATE INDEX IF NOT EXISTS idx_reading_chapters_plan
     ON reading_chapters(plan_id, chapter_number);
 """
 
+# -- prayer_points: per-partner confirmation columns --
+_MIGRATE_PRAYER_POINTS_PARTNER = """
+ALTER TABLE prayer_points
+    ADD COLUMN IF NOT EXISTS a_user_id BIGINT REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS b_user_id BIGINT REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS a_done BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS b_done BOOLEAN NOT NULL DEFAULT FALSE;
+"""
+
 
 async def run_migrations(db_pool: asyncpg.Pool) -> None:
     async with db_pool.acquire() as conn:
         await conn.execute(MIGRATION_SQL)
+        await conn.execute(_MIGRATE_PRAYER_POINTS_PARTNER)
+
+        # Backfill prayer_points partner columns from couple_members
+        await conn.execute("""
+            UPDATE prayer_points pp
+            SET a_user_id = cm_a.user_id,
+                b_user_id = cm_b.user_id,
+                a_done = pp.done,
+                b_done = FALSE
+            FROM couple_members cm_a, couple_members cm_b
+            WHERE pp.couple_id = cm_a.couple_id
+              AND pp.couple_id = cm_b.couple_id
+              AND cm_a.user_id < cm_b.user_id
+              AND cm_b.user_id = (
+                  SELECT user_id FROM couple_members
+                  WHERE couple_id = pp.couple_id AND user_id != cm_a.user_id
+                  ORDER BY user_id ASC LIMIT 1
+              )
+              AND pp.a_user_id IS NULL;
+        """)
