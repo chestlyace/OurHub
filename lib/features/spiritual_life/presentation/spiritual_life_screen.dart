@@ -1,49 +1,111 @@
 import 'package:flutter/material.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/neu_card.dart';
+import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'prayer_tab.dart';
 import 'reading_tab.dart';
 
-class SpiritualLifeScreen extends StatelessWidget {
+class SpiritualLifeScreen extends StatefulWidget {
   const SpiritualLifeScreen({super.key});
 
   @override
+  State<SpiritualLifeScreen> createState() => _SpiritualLifeScreenState();
+}
+
+class _SpiritualLifeScreenState extends State<SpiritualLifeScreen> {
+  int _tabIndex = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: NeuColors.background,
-        body: Stack(
-          children: [
-            Column(
-              children: [
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Row(
-                      children: [
-                        Text('Spiritual', style: AppTextStyles.display),
-                      ],
+    return Scaffold(
+      backgroundColor: NeuColors.background,
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              const SizedBox(height: 60),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    NeuCard(
+                      padding: const EdgeInsets.all(8),
+                      borderRadius: 9999,
+                      child: const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Icon(
+                          Icons.volunteer_activism,
+                          color: NeuColors.onSurfaceVariant,
+                          size: 20,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                TabBar(
-                  tabs: const [
-                    Tab(text: 'Prayer'),
-                    Tab(text: 'Reading'),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Spiritual Life',
+                      style: AppTextStyles.display.copyWith(
+                        color: NeuColors.onSurface,
+                      ),
+                    ),
                   ],
-                  labelColor: NeuColors.onSurface,
-                  unselectedLabelColor: NeuColors.onSurfaceVariant,
-                  indicatorColor: NeuColors.primary,
                 ),
-                const Expanded(
-                  child: TabBarView(
-                    children: [PrayerTab(), ReadingTab()],
+              ),
+              const SizedBox(height: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: NeuWell(
+                  borderRadius: 9999,
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    children: List.generate(2, (index) {
+                      final labels = ['Prayer', 'Reading'];
+                      final isActive = _tabIndex == index;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _tabIndex = index),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isActive
+                                  ? NeuColors.surfaceContainerHigh
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9999),
+                              boxShadow: isActive
+                                  ? NeuShadows.extrudedSmall()
+                                  : [],
+                            ),
+                            child: Center(
+                              child: Text(
+                                labels[index],
+                                style: AppTextStyles.bodyMd.copyWith(
+                                  color: isActive
+                                      ? NeuColors.onSurface
+                                      : NeuColors.onSurfaceVariant,
+                                  fontWeight: isActive
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                   ),
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: IndexedStack(
+                  index: _tabIndex,
+                  children: const [PrayerTab(), ReadingTab()],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
