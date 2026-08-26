@@ -129,22 +129,22 @@ async def update_prayer_point(
     if not sets:
         raise HTTPException(status_code=400, detail="No fields to update")
     params.append(point_id)
-    row = await db.fetchrow(
-        f"UPDATE prayer_points SET {', '.join(sets)} WHERE id = ${idx} RETURNING {PP_RETURN}",
-        *params,
-    )
-    if body.done is not None:
-        # Set done_at = NOW() iff both partners are now done; else NULL.
-        other = "b_done" if user_id == a_id else "a_done"
-        await db.execute(
-            f"UPDATE prayer_points SET done_at = CASE WHEN {col} AND {other} THEN NOW() ELSE NULL END WHERE id = $1",
-            point_id,
-        )
+    async with db.transaction():
         row = await db.fetchrow(
-            f"SELECT {PP_SELECT}, u.name AS author_name FROM prayer_points pp "
-            f"LEFT JOIN users u ON u.id = pp.author_id WHERE pp.id = $1",
-            point_id,
+            f"UPDATE prayer_points SET {', '.join(sets)} WHERE id = ${idx} RETURNING {PP_RETURN}",
+            *params,
         )
+        if body.done is not None:
+            other = "b_done" if user_id == a_id else "a_done"
+            await db.execute(
+                f"UPDATE prayer_points SET done_at = CASE WHEN {col} AND {other} THEN NOW() ELSE NULL END WHERE id = $1",
+                point_id,
+            )
+            row = await db.fetchrow(
+                f"SELECT {PP_SELECT}, u.name AS author_name FROM prayer_points pp "
+                f"LEFT JOIN users u ON u.id = pp.author_id WHERE pp.id = $1",
+                point_id,
+            )
     return _row_to_point(row)
 
 
