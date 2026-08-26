@@ -228,3 +228,137 @@ async def test_reschedule_moves_effective_due(client):
     ).json()
     by_date = {o["occurrence_date"]: o for o in occ["occurrences"]}
     assert by_date["2026-09-08"]["effective_due_at"] == "2026-09-09T12:00:00+00:00"
+
+
+async def test_streak_empty(client):
+    token = await _register_and_get_token(client, "ps0a@c.com")
+    await _create_couple(client, token)
+    resp = await client.get("/prayer/streak", headers=_auth(token))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
+
+
+async def test_streak_after_both_confirm(client):
+    alice = await _register_and_get_token(client, "ps1a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "ps1b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    sched = (
+        await client.post(
+            "/prayer/schedules",
+            json={"title": "Morning", "weekdays": [0, 1, 2, 3, 4], "time": "07:00"},
+            headers=_auth(alice),
+        )
+    ).json()
+    past_date = "2020-01-06"
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        headers=_auth(alice),
+    )
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        headers=_auth(bob),
+    )
+    resp = await client.get("/prayer/streak", headers=_auth(alice))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] >= 1
+    assert data["longest_streak"] >= 1
+
+
+async def test_streak_only_one_partner_confirms(client):
+    alice = await _register_and_get_token(client, "ps2a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "ps2b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    sched = (
+        await client.post(
+            "/prayer/schedules",
+            json={"title": "Evening", "weekdays": [0], "time": "20:00"},
+            headers=_auth(alice),
+        )
+    ).json()
+    past_date = "2020-01-06"
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        headers=_auth(alice),
+    )
+    resp = await client.get("/prayer/streak", headers=_auth(alice))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
+
+
+async def test_streak_calendar_structure(client):
+    alice = await _register_and_get_token(client, "ps3a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "ps3b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    resp = await client.get(
+        "/prayer/streak/calendar",
+        params={"month": 9, "year": 2026},
+        headers=_auth(alice),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "days" in data
+    assert "current_streak" in data
+    assert "longest_streak" in data
+    assert "total_complete_days" in data
+    assert "partners" in data
+    assert len(data["days"]) == 30
+    assert data["days"][0]["date"] == "2026-09-01"
+    assert data["days"][-1]["date"] == "2026-09-30"
+    assert len(data["partners"]) == 2
+
+
+async def test_streak_calendar_with_confirms(client):
+    alice = await _register_and_get_token(client, "ps4a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "ps4b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    sched = (
+        await client.post(
+            "/prayer/schedules",
+            json={"title": "Prayer", "weekdays": [2], "time": "09:00"},
+            headers=_auth(alice),
+        )
+    ).json()
+    past_date = "2020-01-08"
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        headers=_auth(alice),
+    )
+    await client.post(
+        f"/prayer/schedules/{sched['id']}/occurrences/{past_date}/confirm",
+        headers=_auth(bob),
+    )
+    resp = await client.get(
+        "/prayer/streak/calendar",
+        params={"month": 1, "year": 2020},
+        headers=_auth(alice),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_complete_days"] >= 1
+    day_8 = [d for d in data["days"] if d["date"] == "2020-01-08"][0]
+    assert day_8["is_complete"] is True

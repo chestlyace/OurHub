@@ -140,3 +140,147 @@ async def test_other_couple_cannot_access_plan(client):
     await _create_couple(client, token_b, name="Carol")
     resp = await client.get(f"/reading/plans/{plan['id']}", headers=_auth(token_b))
     assert resp.status_code == 404
+
+
+async def test_streak_empty(client):
+    token = await _register_and_get_token(client, "rs0a@c.com")
+    await _create_couple(client, token)
+    resp = await client.get("/reading/streak", headers=_auth(token))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
+
+
+async def test_streak_after_both_confirm(client):
+    alice = await _register_and_get_token(client, "rs1a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "rs1b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Philippians",
+                "source_type": "bible",
+                "total_chapters": 2,
+                "start_date": "2026-09-01",
+                "end_date": "2026-09-02",
+            },
+            headers=_auth(alice),
+        )
+    ).json()
+    await client.post(
+        f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(alice)
+    )
+    await client.post(
+        f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(bob)
+    )
+    resp = await client.get("/reading/streak", headers=_auth(alice))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] >= 1
+    assert data["longest_streak"] >= 1
+
+
+async def test_streak_only_one_partner_confirms(client):
+    alice = await _register_and_get_token(client, "rs2a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "rs2b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Ephesians",
+                "source_type": "bible",
+                "total_chapters": 1,
+                "start_date": "2026-09-01",
+                "end_date": "2026-09-01",
+            },
+            headers=_auth(alice),
+        )
+    ).json()
+    await client.post(
+        f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(alice)
+    )
+    resp = await client.get("/reading/streak", headers=_auth(alice))
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["current_streak"] == 0
+    assert data["longest_streak"] == 0
+
+
+async def test_streak_calendar_structure(client):
+    alice = await _register_and_get_token(client, "rs3a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "rs3b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    resp = await client.get(
+        "/reading/streak/calendar",
+        params={"month": 9, "year": 2026},
+        headers=_auth(alice),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "days" in data
+    assert "current_streak" in data
+    assert "longest_streak" in data
+    assert "total_complete_days" in data
+    assert "partners" in data
+    assert len(data["days"]) == 30
+    assert data["days"][0]["date"] == "2026-09-01"
+    assert data["days"][-1]["date"] == "2026-09-30"
+    assert len(data["partners"]) == 2
+
+
+async def test_streak_calendar_with_confirms(client):
+    alice = await _register_and_get_token(client, "rs4a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "rs4b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Colossians",
+                "source_type": "bible",
+                "total_chapters": 1,
+                "start_date": "2026-09-15",
+                "end_date": "2026-09-15",
+            },
+            headers=_auth(alice),
+        )
+    ).json()
+    await client.post(
+        f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(alice)
+    )
+    await client.post(
+        f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(bob)
+    )
+    resp = await client.get(
+        "/reading/streak/calendar",
+        params={"month": 9, "year": 2026},
+        headers=_auth(alice),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_complete_days"] >= 1
+    day_15 = [d for d in data["days"] if d["date"] == "2026-09-15"][0]
+    assert day_15["is_complete"] is True
