@@ -207,11 +207,18 @@ async def _chapter_op(db, plan_id, chapter_number, user_id, done_flag=None, resc
     a_id, b_id = await _partner_ids(db, couple_id)
     if done_flag is not None:
         col = "a_done" if user_id == a_id else "b_done"
-        ch = await db.fetchrow(
-            f"UPDATE reading_chapters SET {col} = $1 WHERE id = $2 RETURNING *",
-            done_flag,
-            ch["id"],
-        )
+        if done_flag:
+            ch = await db.fetchrow(
+                f"UPDATE reading_chapters SET {col} = $1, confirmed_at = COALESCE(confirmed_at, NOW()) WHERE id = $2 RETURNING *",
+                done_flag,
+                ch["id"],
+            )
+        else:
+            ch = await db.fetchrow(
+                f"UPDATE reading_chapters SET {col} = $1 WHERE id = $2 RETURNING *",
+                done_flag,
+                ch["id"],
+            )
     if reschedule_to is not None:
         ch = await db.fetchrow(
             "UPDATE reading_chapters SET rescheduled_due_date = $1 WHERE id = $2 RETURNING *",
