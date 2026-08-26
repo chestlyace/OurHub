@@ -143,6 +143,7 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
             SizedBox(
               width: double.infinity,
               child: NeuButton(
+                circle: false,
                 onTap: () {
                   if (!canCreate) return;
                   widget.onCreate(

@@ -72,7 +72,7 @@ class _PrayerScheduleCardState extends ConsumerState<PrayerScheduleCard> {
             ),
             const SizedBox(height: 12),
             if (_loading)
-              const Center(child: CircularProgressIndicator())
+              Center(child: CircularProgressIndicator(color: NeuColors.primary))
             else
               ..._occurrences.map((occ) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),

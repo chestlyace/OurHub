@@ -87,6 +87,7 @@ class _AddPrayerScheduleSheetState
             SizedBox(
               width: double.infinity,
               child: NeuButton(
+                circle: false,
                 onTap: () {
                   final timeStr =
                       '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
