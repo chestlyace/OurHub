@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/confirmation_row.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import '../domain/prayer_schedule.dart';
 
@@ -50,9 +51,12 @@ class OccurrenceRow extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              _check('You', occurrence.aDone, onConfirm),
-              const SizedBox(width: 12),
-              _check('Partner', occurrence.bDone, onConfirm),
+              ConfirmationRow(
+                aDone: occurrence.aDone,
+                bDone: occurrence.bDone,
+                onToggleA: onConfirm,
+                onToggleB: onConfirm,
+              ),
               const Spacer(),
               if (occurrence.status == OccurrenceStatus.missed)
                 TextButton(onPressed: onReschedule, child: const Text('Reschedule')),
@@ -62,17 +66,4 @@ class OccurrenceRow extends StatelessWidget {
       ),
     );
   }
-
-  Widget _check(String label, bool done, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Row(
-          children: [
-            Icon(done ? Icons.check_circle : Icons.circle_outlined,
-                color: done ? NeuColors.primary : NeuColors.onSurfaceVariant),
-            const SizedBox(width: 6),
-            Text(label,
-                style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurfaceVariant)),
-          ],
-        ),
-      );
 }
