@@ -195,11 +195,18 @@ ALTER TABLE prayer_points
     ADD COLUMN IF NOT EXISTS b_done BOOLEAN NOT NULL DEFAULT FALSE;
 """
 
+# -- reading_chapters: consistency tracking timestamp --
+_MIGRATE_READING_CHAPTERS_CONFIRMED_AT = """
+ALTER TABLE reading_chapters
+    ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+"""
+
 
 async def run_migrations(db_pool: asyncpg.Pool) -> None:
     async with db_pool.acquire() as conn:
         await conn.execute(MIGRATION_SQL)
         await conn.execute(_MIGRATE_PRAYER_POINTS_PARTNER)
+        await conn.execute(_MIGRATE_READING_CHAPTERS_CONFIRMED_AT)
 
         # Backfill prayer_points partner columns from couple_members
         await conn.execute("""
