@@ -246,7 +246,9 @@ class PrayerPointResponse(BaseModel):
     author_name: str | None = None
     title: str
     note: str | None = None
-    done: bool
+    done: bool  # computed: a_done AND b_done
+    a_done: bool
+    b_done: bool
     done_at: datetime | None = None
     created_at: datetime
 
