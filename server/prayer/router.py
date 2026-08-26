@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 import asyncpg
 import datetime as dt
@@ -13,6 +15,7 @@ from models import (
     PrayerOccurrenceResponse,
     PrayerRescheduleRequest,
     ReminderToggleRequest,
+    StreakResponse,
 )
 
 prayer_router = APIRouter(prefix="/prayer", tags=["prayer"])
@@ -90,8 +93,8 @@ async def list_prayer_points(
 ):
     couple_id = await _get_couple_id(db, user_id)
     rows = await db.fetch(
-        f"SELECT {PP_SELECT}, u.name AS author_name FROM prayer_points pp "
-        f"LEFT JOIN users u ON u.id = pp.author_id "
+        f"SELECT {PP_SELECT}, cm.name AS author_name FROM prayer_points pp "
+        f"LEFT JOIN couple_members cm ON cm.user_id = pp.author_id AND cm.couple_id = pp.couple_id "
         f"WHERE pp.couple_id = $1 ORDER BY pp.created_at DESC",
         couple_id,
     )
@@ -141,8 +144,9 @@ async def update_prayer_point(
                 point_id,
             )
             row = await db.fetchrow(
-                f"SELECT {PP_SELECT}, u.name AS author_name FROM prayer_points pp "
-                f"LEFT JOIN users u ON u.id = pp.author_id WHERE pp.id = $1",
+                f"SELECT {PP_SELECT}, cm.name AS author_name FROM prayer_points pp "
+                f"LEFT JOIN couple_members cm ON cm.user_id = pp.author_id AND cm.couple_id = pp.couple_id "
+                f"WHERE pp.id = $1",
                 point_id,
             )
     return _row_to_point(row)
@@ -402,4 +406,80 @@ def _conf_to_occurrence(conf, sched, now):
         a_done=bool(conf["a_done"]),
         b_done=bool(conf["b_done"]),
         rescheduled=bool(conf["rescheduled"]),
+    )
+
+
+@prayer_router.get("/streak", response_model=StreakResponse)
+async def prayer_streak(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+
+    members = await db.fetch(
+        "SELECT user_id FROM couple_members WHERE couple_id = $1",
+        couple_id,
+    )
+    if len(members) < 2:
+        return StreakResponse(current_streak=0, longest_streak=0)
+
+    partner_ids = [m["user_id"] for m in members]
+
+    rows = await db.fetch(
+        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
+        "FROM prayer_confirmations pc "
+        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
+        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
+        "GROUP BY pc.occurrence_date, pc.a_user_id, pc.b_user_id",
+        couple_id,
+    )
+
+    day_authors: dict[date, set[int]] = {}
+    for row in rows:
+        d = row["day"]
+        if d not in day_authors:
+            day_authors[d] = set()
+        day_authors[d].add(row["a_user_id"])
+        day_authors[d].add(row["b_user_id"])
+
+    complete_days = sorted(
+        d for d, authors in day_authors.items()
+        if all(pid in authors for pid in partner_ids)
+    )
+
+    if not complete_days:
+        return StreakResponse(current_streak=0, longest_streak=0)
+
+    today = date.today()
+    current_streak = 0
+    check_date = today
+    while check_date in day_authors and all(
+        pid in day_authors[check_date] for pid in partner_ids
+    ):
+        current_streak += 1
+        check_date -= timedelta(days=1)
+
+    if current_streak == 0:
+        yesterday = today - timedelta(days=1)
+        check_date = yesterday
+        while check_date in day_authors and all(
+            pid in day_authors[check_date] for pid in partner_ids
+        ):
+            current_streak += 1
+            check_date -= timedelta(days=1)
+
+    longest_streak = 1
+    run = 1
+    for i in range(1, len(complete_days)):
+        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
+            run += 1
+            longest_streak = max(longest_streak, run)
+        else:
+            run = 1
+
+    longest_streak = max(longest_streak, current_streak)
+
+    return StreakResponse(
+        current_streak=current_streak,
+        longest_streak=longest_streak,
     )
