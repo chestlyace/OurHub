@@ -6,6 +6,7 @@ import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/prayer_point.dart';
+import 'add_prayer_point_sheet.dart';
 import 'add_prayer_schedule_sheet.dart';
 import 'prayer_schedule_card.dart';
 
@@ -30,15 +31,23 @@ class PrayerTab extends ConsumerWidget {
                 if (list.isEmpty)
                   NeuWell(
                     borderRadius: 32,
-                    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                    child: Center(
-                      child: Text(
-                        'No prayer points yet.\nAdd one to get started!',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.bodyMd.copyWith(
-                          color: NeuColors.onSurfaceVariant,
+                    padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.volunteer_activism_outlined,
+                          size: 40,
+                          color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
                         ),
-                      ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No prayer points yet.\nAdd one to get started!',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodyMd.copyWith(
+                            color: NeuColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 else
@@ -57,7 +66,7 @@ class PrayerTab extends ConsumerWidget {
                 ),
               ],
             ),
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: CircularProgressIndicator(color: NeuColors.primary)),
             error: (e, _) => const Text('Could not load points'),
           ),
           const SizedBox(height: 28),
@@ -82,15 +91,23 @@ class PrayerTab extends ConsumerWidget {
               if (list.isEmpty) {
                 return NeuWell(
                   borderRadius: 32,
-                  padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                  child: Center(
-                    child: Text(
-                      'No schedules yet.\nCreate one to build a prayer rhythm!',
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.bodyMd.copyWith(
-                        color: NeuColors.onSurfaceVariant,
+                  padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.volunteer_activism_outlined,
+                        size: 40,
+                        color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
-                    ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'No schedules yet.\nCreate one to build a prayer rhythm!',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyMd.copyWith(
+                          color: NeuColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }
@@ -98,7 +115,7 @@ class PrayerTab extends ConsumerWidget {
                 children: list.map((s) => PrayerScheduleCard(schedule: s)).toList(),
               );
             },
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: CircularProgressIndicator(color: NeuColors.primary)),
             error: (e, _) => const Text('Could not load schedules'),
           ),
         ],
@@ -152,29 +169,11 @@ class PrayerTab extends ConsumerWidget {
   }
 
   void _addPoint(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController();
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Intention'),
-        content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'What to pray for?')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isNotEmpty) {
-                ref.read(prayerPointsProvider.notifier).add(text);
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AddPrayerPointSheet(),
     );
   }
 
