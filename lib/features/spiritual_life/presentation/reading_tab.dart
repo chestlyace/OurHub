@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/neu_well.dart';
 import '../data/spiritual_life_providers.dart';
+import 'add_reading_plan_sheet.dart';
 import 'reading_plan_card.dart';
 
 class ReadingTab extends ConsumerWidget {
@@ -18,12 +20,13 @@ class ReadingTab extends ConsumerWidget {
           Row(
             children: [
               Text('Reading Plans',
-                  style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+                  style: AppTextStyles.headlineMd
+                      .copyWith(color: NeuColors.onSurface)),
               const Spacer(),
               GestureDetector(
                 onTap: () => _addPlan(context, ref),
                 child: Row(children: [
-                  const Icon(Icons.add, size: 14),
+                  const Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text('New Plan', style: AppTextStyles.labelCaps),
                 ]),
@@ -32,10 +35,40 @@ class ReadingTab extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           plans.when(
-            data: (list) =>
-                Column(children: list.map((p) => ReadingPlanCard(plan: p)).toList()),
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => const Text('Could not load plans'),
+            data: (list) {
+              if (list.isEmpty) {
+                return _emptyState('No reading plans yet.\nStart one together!');
+              }
+              return Column(
+                children: list.map((p) => ReadingPlanCard(plan: p)).toList(),
+              );
+            },
+            loading: () => const Center(
+                child: CircularProgressIndicator(color: NeuColors.primary)),
+            error: (e, _) => _emptyState('Could not load plans.'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState(String message) {
+    return NeuWell(
+      borderRadius: 32,
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+      child: Column(
+        children: [
+          Icon(
+            Icons.menu_book_outlined,
+            size: 40,
+            color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyMd
+                .copyWith(color: NeuColors.onSurfaceVariant),
           ),
         ],
       ),
@@ -43,39 +76,21 @@ class ReadingTab extends ConsumerWidget {
   }
 
   void _addPlan(BuildContext context, WidgetRef ref) {
-    final titleCtl = TextEditingController();
-    final chaptersCtl = TextEditingController();
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New Reading Plan'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: titleCtl, decoration: const InputDecoration(labelText: 'Title')),
-          TextField(
-              controller: chaptersCtl,
-              decoration: const InputDecoration(labelText: 'Chapters'),
-              keyboardType: TextInputType.number),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              final ch = int.tryParse(chaptersCtl.text.trim()) ?? 0;
-              if (titleCtl.text.trim().isNotEmpty && ch > 0) {
-                final now = DateTime.now();
-                ref.read(readingPlansProvider.notifier).create(
-                      title: titleCtl.text.trim(),
-                      sourceType: 'bible',
-                      totalChapters: ch,
-                      startDate: now,
-                      endDate: now.add(Duration(days: ch - 1)),
-                    );
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Create'),
-          ),
-        ],
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AddReadingPlanSheet(
+        onCreate: ({required title, required sourceType, required totalChapters,
+            required startDate, required endDate}) {
+          ref.read(readingPlansProvider.notifier).create(
+                title: title,
+                sourceType: sourceType,
+                totalChapters: totalChapters,
+                startDate: startDate,
+                endDate: endDate,
+              );
+        },
       ),
     );
   }

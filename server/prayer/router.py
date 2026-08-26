@@ -18,8 +18,11 @@ from models import (
 prayer_router = APIRouter(prefix="/prayer", tags=["prayer"])
 
 # SELECT list needs the `pp.` prefix (LEFT JOIN users); RETURNING lists must not.
-PP_SELECT = "pp.id, pp.couple_id, pp.author_id, pp.title, pp.note, pp.done, pp.done_at, pp.created_at"
-PP_RETURN = "id, couple_id, author_id, title, note, done, done_at, created_at"
+PP_SELECT = (
+    "pp.id, pp.couple_id, pp.author_id, pp.title, pp.note, "
+    "pp.a_done, pp.b_done, pp.done_at, pp.created_at"
+)
+PP_RETURN = "id, couple_id, author_id, title, note, a_done, b_done, done_at, created_at"
 
 
 async def _get_couple_id(db: asyncpg.Connection, user_id: int) -> int:
@@ -42,14 +45,18 @@ async def _partner_ids(db: asyncpg.Connection, couple_id: int):
 
 
 def _row_to_point(row) -> PrayerPointResponse:
+    a_done = bool(row["a_done"])
+    b_done = bool(row["b_done"])
     return PrayerPointResponse(
         id=row["id"],
         couple_id=row["couple_id"],
         author_id=row["author_id"],
-        author_name=row["author_name"] if "author_name" in row else None,
+        author_name=row.get("author_name"),
         title=row["title"],
         note=row["note"],
-        done=row["done"],
+        done=a_done and b_done,
+        a_done=a_done,
+        b_done=b_done,
         done_at=row["done_at"],
         created_at=row["created_at"],
     )
@@ -62,13 +69,16 @@ async def create_prayer_point(
     db: asyncpg.Connection = Depends(get_db),
 ):
     couple_id = await _get_couple_id(db, user_id)
+    a_id, b_id = await _partner_ids(db, couple_id)
     row = await db.fetchrow(
-        f"INSERT INTO prayer_points (couple_id, author_id, title, note) "
-        f"VALUES ($1, $2, $3, $4) RETURNING {PP_RETURN}",
+        f"INSERT INTO prayer_points (couple_id, author_id, title, note, a_user_id, b_user_id) "
+        f"VALUES ($1, $2, $3, $4, $5, $6) RETURNING {PP_RETURN}",
         couple_id,
         user_id,
         body.title,
         body.note,
+        a_id,
+        b_id,
     )
     return _row_to_point(row)
 
@@ -104,23 +114,37 @@ async def update_prayer_point(
     if not existing:
         raise HTTPException(status_code=404, detail="Prayer point not found")
 
+    a_id, b_id = await _partner_ids(db, couple_id)
     sets, params, idx = [], [], 1
-    for col, val in (("title", body.title), ("note", body.note), ("done", body.done)):
+    for col, val in (("title", body.title), ("note", body.note)):
         if val is not None:
             sets.append(f"{col} = ${idx}")
             params.append(val)
             idx += 1
     if body.done is not None:
-        sets.append(f"done_at = CASE WHEN ${idx} THEN NOW() ELSE NULL END")
+        col = "a_done" if user_id == a_id else "b_done"
+        sets.append(f"{col} = ${idx}")
         params.append(body.done)
         idx += 1
     if not sets:
         raise HTTPException(status_code=400, detail="No fields to update")
     params.append(point_id)
-    row = await db.fetchrow(
-        f"UPDATE prayer_points SET {', '.join(sets)} WHERE id = ${idx} RETURNING {PP_RETURN}",
-        *params,
-    )
+    async with db.transaction():
+        row = await db.fetchrow(
+            f"UPDATE prayer_points SET {', '.join(sets)} WHERE id = ${idx} RETURNING {PP_RETURN}",
+            *params,
+        )
+        if body.done is not None:
+            other = "b_done" if user_id == a_id else "a_done"
+            await db.execute(
+                f"UPDATE prayer_points SET done_at = CASE WHEN {col} AND {other} THEN NOW() ELSE NULL END WHERE id = $1",
+                point_id,
+            )
+            row = await db.fetchrow(
+                f"SELECT {PP_SELECT}, u.name AS author_name FROM prayer_points pp "
+                f"LEFT JOIN users u ON u.id = pp.author_id WHERE pp.id = $1",
+                point_id,
+            )
     return _row_to_point(row)
 
 
