@@ -103,6 +103,11 @@ class JournalStreakResponse(BaseModel):
     longest_streak: int
 
 
+class StreakResponse(BaseModel):
+    current_streak: int
+    longest_streak: int
+
+
 class MediaConfigResponse(BaseModel):
     cloud_name: str
     upload_preset: str
@@ -114,12 +119,18 @@ class StreakCalendarDay(BaseModel):
     is_complete: bool
 
 
+class StreakCalendarPartner(BaseModel):
+    user_id: int
+    name: str
+    favorite_color: str | None = None
+
+
 class StreakCalendarResponse(BaseModel):
     days: List[StreakCalendarDay]
     current_streak: int
     longest_streak: int
     total_complete_days: int
-    partners: List[dict]
+    partners: List[StreakCalendarPartner]
 
 
 class CreateGoalRequest(BaseModel):

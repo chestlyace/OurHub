@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 import asyncpg
 import datetime as dt
 
@@ -12,6 +12,9 @@ from models import (
     ReadingChapterResponse,
     ReadingRescheduleRequest,
     ReminderToggleRequest,
+    StreakCalendarDay,
+    StreakCalendarPartner,
+    StreakCalendarResponse,
     StreakResponse,
 )
 
@@ -354,6 +357,127 @@ async def reading_streak(
     return StreakResponse(
         current_streak=current_streak,
         longest_streak=longest_streak,
+    )
+
+
+@reading_router.get("/streak/calendar", response_model=StreakCalendarResponse)
+async def reading_streak_calendar(
+    month: int = Query(None, ge=1, le=12),
+    year: int = Query(None, ge=2020, le=2100),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    today = date.today()
+    m = month or today.month
+    y = year or today.year
+    first_day = date(y, m, 1)
+    if m == 12:
+        last_day = date(y + 1, 1, 1) - timedelta(days=1)
+    else:
+        last_day = date(y, m + 1, 1) - timedelta(days=1)
+
+    members = await db.fetch(
+        "SELECT user_id, name, favorite_color FROM couple_members WHERE couple_id = $1",
+        couple_id,
+    )
+    partner_ids = [m["user_id"] for m in members]
+
+    # Fetch all confirmed chapters for this month
+    rows = await db.fetch(
+        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
+        "FROM reading_chapters "
+        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
+        "AND DATE(confirmed_at) >= $2 AND DATE(confirmed_at) <= $3",
+        couple_id, first_day, last_day,
+    )
+
+    # Build day→authors map for this month
+    month_authors: dict[date, set[int]] = {}
+    for row in rows:
+        d = row["day"]
+        if d not in month_authors:
+            month_authors[d] = set()
+        month_authors[d].add(row["a_user_id"])
+        month_authors[d].add(row["b_user_id"])
+
+    # Also need full history for streak computation
+    all_rows = await db.fetch(
+        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
+        "FROM reading_chapters "
+        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
+        "GROUP BY DATE(confirmed_at), a_user_id, b_user_id",
+        couple_id,
+    )
+
+    all_authors: dict[date, set[int]] = {}
+    for row in all_rows:
+        d = row["day"]
+        if d not in all_authors:
+            all_authors[d] = set()
+        all_authors[d].add(row["a_user_id"])
+        all_authors[d].add(row["b_user_id"])
+
+    complete_days = sorted(
+        d for d, authors in all_authors.items()
+        if all(pid in authors for pid in partner_ids)
+    )
+
+    # Compute streaks
+    current_streak = 0
+    if complete_days:
+        check_date = today
+        while check_date in all_authors and all(
+            pid in all_authors[check_date] for pid in partner_ids
+        ):
+            current_streak += 1
+            check_date -= timedelta(days=1)
+        if current_streak == 0:
+            yesterday = today - timedelta(days=1)
+            check_date = yesterday
+            while check_date in all_authors and all(
+                pid in all_authors[check_date] for pid in partner_ids
+            ):
+                current_streak += 1
+                check_date -= timedelta(days=1)
+
+    longest_streak = 1
+    run = 1
+    for i in range(1, len(complete_days)):
+        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
+            run += 1
+            longest_streak = max(longest_streak, run)
+        else:
+            run = 1
+    longest_streak = max(longest_streak, current_streak) if complete_days else 0
+
+    # Build days array for the month
+    days = []
+    d = first_day
+    while d <= last_day:
+        authors = list(month_authors.get(d, set()))
+        days.append(StreakCalendarDay(
+            date=d.isoformat(),
+            authors=authors,
+            is_complete=all(pid in authors for pid in partner_ids),
+        ))
+        d += timedelta(days=1)
+
+    partners = [
+        StreakCalendarPartner(
+            user_id=m["user_id"],
+            name=m["name"],
+            favorite_color=m["favorite_color"],
+        )
+        for m in members
+    ]
+
+    return StreakCalendarResponse(
+        days=days,
+        current_streak=current_streak,
+        longest_streak=longest_streak,
+        total_complete_days=len(complete_days),
+        partners=partners,
     )
 
 
