@@ -69,6 +69,60 @@ async def test_delete_prayer_point(client):
     assert (await client.get("/prayer/points", headers=_auth(token))).json()["points"] == []
 
 
+async def test_create_prayer_point_has_partner_ids(client):
+    token = await _register_and_get_token(client, "pp1@c.com")
+    await _create_couple(client, token)
+    resp = await client.post(
+        "/prayer/points",
+        json={"title": "Test prayer"},
+        headers=_auth(token),
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["a_done"] is False
+    assert data["b_done"] is False
+    assert data["done"] is False
+
+
+async def test_prayer_point_per_partner_toggle(client):
+    alice = await _register_and_get_token(client, "pp2a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "pp2b@c.com")
+    await client.post(
+        "/couples/join",
+        json={"invite_code": couple["invite_code"], "name": "Bob"},
+        headers=_auth(bob),
+    )
+
+    # Create point
+    resp = await client.post(
+        "/prayer/points",
+        json={"title": "Toggle test"},
+        headers=_auth(alice),
+    )
+    point_id = resp.json()["id"]
+
+    # User A marks done
+    resp = await client.patch(
+        f"/prayer/points/{point_id}",
+        json={"done": True},
+        headers=_auth(alice),
+    )
+    assert resp.json()["a_done"] is True
+    assert resp.json()["b_done"] is False
+    assert resp.json()["done"] is False  # not done until both confirm
+
+    # User B marks done
+    resp = await client.patch(
+        f"/prayer/points/{point_id}",
+        json={"done": True},
+        headers=_auth(bob),
+    )
+    assert resp.json()["a_done"] is True
+    assert resp.json()["b_done"] is True
+    assert resp.json()["done"] is True  # now both done
+
+
 async def test_other_couple_cannot_see_prayer_points(client):
     token_a = await _register_and_get_token(client, "pa@c.com")
     await _create_couple(client, token_a)
