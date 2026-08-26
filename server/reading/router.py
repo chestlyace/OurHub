@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 import asyncpg
 import datetime as dt
@@ -10,6 +12,7 @@ from models import (
     ReadingChapterResponse,
     ReadingRescheduleRequest,
     ReminderToggleRequest,
+    StreakResponse,
 )
 
 reading_router = APIRouter(prefix="/reading", tags=["reading"])
@@ -276,6 +279,81 @@ async def reschedule_chapter(
         a_done=bool(ch["a_done"]),
         b_done=bool(ch["b_done"]),
         rescheduled=True,
+    )
+
+
+@reading_router.get("/streak", response_model=StreakResponse)
+async def reading_streak(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+
+    members = await db.fetch(
+        "SELECT user_id FROM couple_members WHERE couple_id = $1",
+        couple_id,
+    )
+    if len(members) < 2:
+        return StreakResponse(current_streak=0, longest_streak=0)
+
+    partner_ids = [m["user_id"] for m in members]
+
+    rows = await db.fetch(
+        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
+        "FROM reading_chapters "
+        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
+        "GROUP BY DATE(confirmed_at), a_user_id, b_user_id",
+        couple_id,
+    )
+
+    day_authors: dict[date, set[int]] = {}
+    for row in rows:
+        d = row["day"]
+        if d not in day_authors:
+            day_authors[d] = set()
+        day_authors[d].add(row["a_user_id"])
+        day_authors[d].add(row["b_user_id"])
+
+    complete_days = sorted(
+        d for d, authors in day_authors.items()
+        if all(pid in authors for pid in partner_ids)
+    )
+
+    if not complete_days:
+        return StreakResponse(current_streak=0, longest_streak=0)
+
+    today = date.today()
+    current_streak = 0
+    check_date = today
+    while check_date in day_authors and all(
+        pid in day_authors[check_date] for pid in partner_ids
+    ):
+        current_streak += 1
+        check_date -= timedelta(days=1)
+
+    if current_streak == 0:
+        yesterday = today - timedelta(days=1)
+        check_date = yesterday
+        while check_date in day_authors and all(
+            pid in day_authors[check_date] for pid in partner_ids
+        ):
+            current_streak += 1
+            check_date -= timedelta(days=1)
+
+    longest_streak = 1
+    run = 1
+    for i in range(1, len(complete_days)):
+        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
+            run += 1
+            longest_streak = max(longest_streak, run)
+        else:
+            run = 1
+
+    longest_streak = max(longest_streak, current_streak)
+
+    return StreakResponse(
+        current_streak=current_streak,
+        longest_streak=longest_streak,
     )
 
 
