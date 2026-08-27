@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/reminder_service.dart';
+import '../../../shared/models/streak.dart';
 import '../domain/prayer_point.dart';
 import '../domain/prayer_schedule.dart';
 import '../domain/reading_plan.dart';
@@ -48,7 +49,7 @@ class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> 
   Future<void> toggleA(PrayerPoint p) async {
     try {
       final updated = await _repo.updatePoint(
-          p.id, PrayerPointUpdate(aDone: !p.aDone));
+          p.id, const PrayerPointUpdate(done: true));
       state = state.whenData((list) =>
           list.map((e) => e.id == p.id ? updated : e).toList());
     } catch (_) {
@@ -59,7 +60,7 @@ class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> 
   Future<void> toggleB(PrayerPoint p) async {
     try {
       final updated = await _repo.updatePoint(
-          p.id, PrayerPointUpdate(bDone: !p.bDone));
+          p.id, const PrayerPointUpdate(done: true));
       state = state.whenData((list) =>
           list.map((e) => e.id == p.id ? updated : e).toList());
     } catch (_) {
@@ -202,3 +203,31 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
     }
   }
 }
+
+// ---- Reading streaks ----
+
+final readingStreakProvider = FutureProvider<Streak>((ref) async {
+  final repo = ref.watch(spiritualLifeRepositoryProvider);
+  return repo.getReadingStreak();
+});
+
+final readingStreakCalendarProvider =
+    FutureProvider.family<StreakCalendar, ({int? month, int? year})>(
+        (ref, params) async {
+  final repo = ref.watch(spiritualLifeRepositoryProvider);
+  return repo.getReadingStreakCalendar(month: params.month, year: params.year);
+});
+
+// ---- Prayer streaks ----
+
+final prayerStreakProvider = FutureProvider<Streak>((ref) async {
+  final repo = ref.watch(spiritualLifeRepositoryProvider);
+  return repo.getPrayerStreak();
+});
+
+final prayerStreakCalendarProvider =
+    FutureProvider.family<StreakCalendar, ({int? month, int? year})>(
+        (ref, params) async {
+  final repo = ref.watch(spiritualLifeRepositoryProvider);
+  return repo.getPrayerStreakCalendar(month: params.month, year: params.year);
+});

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client_provider.dart';
+import '../../../shared/models/streak.dart';
 import '../domain/prayer_point.dart';
 import '../domain/prayer_schedule.dart';
 import '../domain/reading_plan.dart';
@@ -146,6 +147,34 @@ class SpiritualLifeRepository {
     final resp = await _dio
         .post('/reading/plans/$planId/reminder', data: {'enabled': enabled});
     return ReadingPlan.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
+  // ---- Reading streaks ----
+  Future<Streak> getReadingStreak() async {
+    final resp = await _dio.get('/reading/streak');
+    return Streak.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
+  Future<StreakCalendar> getReadingStreakCalendar({int? month, int? year}) async {
+    final resp = await _dio.get('/reading/streak/calendar', queryParameters: {
+      if (month != null) 'month': month,
+      if (year != null) 'year': year,
+    });
+    return StreakCalendar.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
+  // ---- Prayer streaks ----
+  Future<Streak> getPrayerStreak() async {
+    final resp = await _dio.get('/prayer/streak');
+    return Streak.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
+  Future<StreakCalendar> getPrayerStreakCalendar({int? month, int? year}) async {
+    final resp = await _dio.get('/prayer/streak/calendar', queryParameters: {
+      if (month != null) 'month': month,
+      if (year != null) 'year': year,
+    });
+    return StreakCalendar.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
   static String _date(DateTime d) =>
