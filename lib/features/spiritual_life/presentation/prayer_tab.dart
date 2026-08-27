@@ -4,7 +4,10 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/confirmation_row.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import 'package:ourhub/shared/widgets/streak_badge.dart';
+import 'package:ourhub/shared/widgets/streak_calendar_sheet.dart';
 import '../data/spiritual_life_providers.dart';
+import '../data/spiritual_life_repository.dart';
 import '../domain/prayer_point.dart';
 import 'add_prayer_point_sheet.dart';
 import 'add_prayer_schedule_sheet.dart';
@@ -17,6 +20,7 @@ class PrayerTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final points = ref.watch(prayerPointsProvider);
     final schedules = ref.watch(prayerSchedulesProvider);
+    final streakAsync = ref.watch(prayerStreakProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
       child: Column(
@@ -74,6 +78,27 @@ class PrayerTab extends ConsumerWidget {
             children: [
               Text('Prayer Schedules',
                   style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+              const SizedBox(width: 8),
+              streakAsync.when(
+                loading: () => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
+                data: (streak) {
+                  if (streak.currentStreak == 0) return const SizedBox.shrink();
+                  return GestureDetector(
+                    onTap: () async {
+                      final repo = ref.read(spiritualLifeRepositoryProvider);
+                      final calendar = await repo.getPrayerStreakCalendar();
+                      if (context.mounted) {
+                        StreakCalendarSheet.show(
+                          context,
+                          calendar: calendar,
+                        );
+                      }
+                    },
+                    child: StreakBadge(count: streak.currentStreak),
+                  );
+                },
+              ),
               const Spacer(),
               GestureDetector(
                 onTap: () => _addSchedule(context, ref),
