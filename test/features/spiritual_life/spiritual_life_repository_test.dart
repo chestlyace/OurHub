@@ -51,6 +51,8 @@ void main() {
               'title': 'Peace',
               'note': null,
               'done': false,
+              'a_done': false,
+              'b_done': false,
               'done_at': null,
               'created_at': '2026-01-01T00:00:00'
             }
