@@ -252,6 +252,9 @@ class ReadingChapterResponse(BaseModel):
     a_done: bool
     b_done: bool
     rescheduled: bool
+
+class ReadingRescheduleRequest(BaseModel):
+    to: date  # "YYYY-MM-DD"
 ```
 
 - [ ] **Step 2: Import check**
@@ -408,7 +411,7 @@ async def create_prayer_point(
     return _row_to_point(row)
 
 
-@prayer_router.get("/points", response_model=list[PrayerPointResponse])
+@prayer_router.get("/points", response_model=dict)
 async def list_prayer_points(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
@@ -420,7 +423,7 @@ async def list_prayer_points(
         f"WHERE pp.couple_id = $1 ORDER BY pp.created_at DESC",
         couple_id,
     )
-    return [_row_to_point(r) for r in rows]
+    return {"points": [_row_to_point(r) for r in rows]}
 
 
 @prayer_router.patch("/points/{point_id}", response_model=PrayerPointResponse)
@@ -626,11 +629,11 @@ async def create_schedule(body: PrayerScheduleCreate,
     )
     return _row_to_sched(row)
 
-@prayer_router.get("/schedules", response_model=list[PrayerScheduleResponse])
+@prayer_router.get("/schedules", response_model=dict)
 async def list_schedules(user_id: int = Depends(get_current_user), db: asyncpg.Connection = Depends(get_db)):
     couple_id = await _get_couple_id(db, user_id)
     rows = await db.fetch(f"SELECT {SCHED_COLUMNS} FROM prayer_schedules s WHERE s.couple_id = $1 ORDER BY s.created_at DESC", couple_id)
-    return [_row_to_sched(r) for r in rows]
+    return {"schedules": [_row_to_sched(r) for r in rows]}
 
 @prayer_router.get("/schedules/{schedule_id}/occurrences", response_model=dict)
 async def list_occurrences(schedule_id: int, from_: str = None, to: str = None,
@@ -696,10 +699,7 @@ async def confirm_occurrence(schedule_id: int, occurrence_date: str,
     conf = await _ensure_conf(db, schedule_id, dt.date.fromisoformat(occurrence_date), a_id, b_id)
     col = "a_done" if user_id == a_id else "b_done"
     conf = await db.fetchrow(f"UPDATE prayer_confirmations SET {col} = TRUE WHERE id = $1 RETURNING *", conf["id"])
-    # re-derive status
-    base = dt.datetime.combine(conf["occurrence_date"], dt.time.fromisoformat(sched["time"]), tzinfo=dt.timezone.utc) if False else None
     now = dt.datetime.now(dt.timezone.utc)
-    due = dt.datetime.combine(conf["occurrence_date"], dt.time(8,0), tzinfo=dt.timezone.utc)  # placeholder, fixed below
     return _conf_to_occurrence(conf, sched, now)
 
 @prayer_router.post("/schedules/{schedule_id}/occurrences/{occurrence_date}/reschedule",
@@ -751,7 +751,7 @@ def _conf_to_occurrence(conf, sched, now):
     )
 ```
 
-NOTE: The placeholder `due` line inside `confirm_occurrence` is dead code (overwritten by `_conf_to_occurrence`); remove it before commit. Keep `_conf_to_occurrence` as the single source of status derivation.
+NOTE: `_conf_to_occurrence` is the single source of status derivation for prayer occurrences; `confirm_occurrence` just flips the slot and re-derives.
 
 - [ ] **Step 4: Run tests, expect PASS**
 
@@ -948,7 +948,7 @@ async def create_plan(body: ReadingPlanCreate,
     return _row_to_plan(plan, done_chapters=0)
 
 
-@reading_router.get("/plans", response_model=list[ReadingPlanResponse])
+@reading_router.get("/plans", response_model=dict)
 async def list_plans(user_id: int = Depends(get_current_user), db: asyncpg.Connection = Depends(get_db)):
     couple_id = await _get_couple_id(db, user_id)
     rows = await db.fetch(
@@ -958,7 +958,7 @@ async def list_plans(user_id: int = Depends(get_current_user), db: asyncpg.Conne
         "WHERE p.couple_id = $1 GROUP BY p.id ORDER BY p.created_at DESC",
         couple_id,
     )
-    return [_row_to_plan(r) for r in rows]
+    return {"plans": [_row_to_plan(r) for r in rows]}
 
 
 @reading_router.get("/plans/{plan_id}", response_model=dict)
@@ -1138,6 +1138,29 @@ class PrayerPoint {
         done: json['done'] as bool,
         doneAt: json['done_at'] == null ? null : DateTime.parse(json['done_at'] as String),
         createdAt: DateTime.parse(json['created_at'] as String),
+      );
+
+  PrayerPoint copyWith({
+    int? id,
+    int? coupleId,
+    int? authorId,
+    String? authorName,
+    String? title,
+    String? note,
+    bool? done,
+    DateTime? doneAt,
+    DateTime? createdAt,
+  }) =>
+      PrayerPoint(
+        id: id ?? this.id,
+        coupleId: coupleId ?? this.coupleId,
+        authorId: authorId ?? this.authorId,
+        authorName: authorName ?? this.authorName,
+        title: title ?? this.title,
+        note: note ?? this.note,
+        done: done ?? this.done,
+        doneAt: doneAt ?? this.doneAt,
+        createdAt: createdAt ?? this.createdAt,
       );
 }
 
@@ -1712,26 +1735,6 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
     }
   }
 }
-```
-
-NOTE: `PrayerPoint.copyWith` is referenced above — add it to `prayer_point.dart` (Task 6) if missing:
-
-```dart
-PrayerPoint copyWith({
-  int? id, int? coupleId, int? authorId, String? authorName,
-  String? title, String? note, bool? done, DateTime? doneAt, DateTime? createdAt,
-}) =>
-    PrayerPoint(
-      id: id ?? this.id,
-      coupleId: coupleId ?? this.coupleId,
-      authorId: authorId ?? this.authorId,
-      authorName: authorName ?? this.authorName,
-      title: title ?? this.title,
-      note: note ?? this.note,
-      done: done ?? this.done,
-      doneAt: doneAt ?? this.doneAt,
-      createdAt: createdAt ?? this.createdAt,
-    );
 ```
 
 - [ ] **Step 2: Compile check**
