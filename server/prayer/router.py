@@ -176,6 +176,12 @@ SCHED_COLUMNS = (
     "s.grace_minutes, s.reminder_enabled"
 )
 
+# INSERT ... RETURNING has no FROM clause, so the s. alias is invalid there
+SCHED_RETURN_COLUMNS = (
+    "id, couple_id, created_by, title, weekdays, time, "
+    "grace_minutes, reminder_enabled"
+)
+
 # python weekday() Mon=0 .. Sun=6 matches our stored 0..6
 def _gen_occurrences(weekdays, from_d, to_d):
     out = []
@@ -206,7 +212,7 @@ async def create_schedule(
     couple_id = await _get_couple_id(db, user_id)
     row = await db.fetchrow(
         f"INSERT INTO prayer_schedules (couple_id, created_by, title, weekdays, time, grace_minutes) "
-        f"VALUES ($1, $2, $3, $4, $5, $6) RETURNING {SCHED_COLUMNS}",
+        f"VALUES ($1, $2, $3, $4, $5, $6) RETURNING {SCHED_RETURN_COLUMNS}",
         couple_id,
         user_id,
         body.title,
@@ -373,7 +379,7 @@ async def toggle_reminder(
     couple_id = await _get_couple_id(db, user_id)
     row = await db.fetchrow(
         f"UPDATE prayer_schedules SET reminder_enabled = $1 WHERE id = $2 AND couple_id = $3 "
-        f"RETURNING {SCHED_COLUMNS}",
+        f"RETURNING {SCHED_RETURN_COLUMNS}",
         body.enabled,
         schedule_id,
         couple_id,

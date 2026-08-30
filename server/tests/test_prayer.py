@@ -166,6 +166,33 @@ async def test_create_schedule_and_generate_occurrences(client):
     assert all(o["status"] == "pending" for o in occ["occurrences"])
 
 
+async def test_toggle_reminder(client):
+    token = await _register_and_get_token(client, "s2r@c.com")
+    await _create_couple(client, token)
+    sched = (
+        await client.post(
+            "/prayer/schedules",
+            json={"title": "Remind", "weekdays": [0], "time": "08:00"},
+            headers=_auth(token),
+        )
+    ).json()
+    assert sched["reminder_enabled"] is False
+    on = await client.post(
+        f"/prayer/schedules/{sched['id']}/reminder",
+        json={"enabled": True},
+        headers=_auth(token),
+    )
+    assert on.status_code == 200
+    assert on.json()["reminder_enabled"] is True
+    # an invalid /prayer/schedules time string must be rejected, not 500
+    bad = await client.post(
+        "/prayer/schedules",
+        json={"title": "Bad", "weekdays": [0], "time": "25:99"},
+        headers=_auth(token),
+    )
+    assert bad.status_code == 422
+
+
 async def test_dual_confirm_required_and_missed(client):
     alice = await _register_and_get_token(client, "s2a@c.com")
     couple = await _create_couple(client, alice)

@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import List, Optional
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -269,6 +269,14 @@ class PrayerScheduleCreate(BaseModel):
     weekdays: List[int]
     time: str  # "HH:MM"
     grace_minutes: int = 60
+
+    @field_validator("time")
+    @classmethod
+    def _parse_time(cls, v: str) -> time:
+        try:
+            return time.fromisoformat(v)
+        except ValueError:
+            raise ValueError("time must be in HH:MM format")
 
 
 class PrayerScheduleResponse(BaseModel):
