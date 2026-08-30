@@ -165,6 +165,14 @@ class SpiritualLifeRepository {
     return ReadingChapter.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
+  Future<ReadingChapter> saveChapterNotes(
+      int planId, int chapterNumber, String? notes) async {
+    final resp = await _dio.put(
+        '/reading/plans/$planId/chapters/$chapterNumber/notes',
+        data: {'notes': notes});
+    return ReadingChapter.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
   Future<ReadingPlan> setPlanReminder(int planId, bool enabled) async {
     final resp = await _dio
         .post('/reading/plans/$planId/reminder', data: {'enabled': enabled});

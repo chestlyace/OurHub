@@ -354,6 +354,11 @@ class ReadingChapterResponse(BaseModel):
     a_done: bool
     b_done: bool
     rescheduled: bool
+    notes: str | None = None
+
+
+class ReadingNoteUpdate(BaseModel):
+    notes: str | None
 
 
 class ReadingRescheduleRequest(BaseModel):

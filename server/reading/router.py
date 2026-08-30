@@ -12,6 +12,7 @@ from models import (
     ReadingPlanResponse,
     ReadingChapterResponse,
     ReadingRescheduleRequest,
+    ReadingNoteUpdate,
     ReminderToggleRequest,
     StreakCalendarDay,
     StreakCalendarPartner,
@@ -172,6 +173,7 @@ async def get_plan(
                 a_done=bool(c["a_done"]),
                 b_done=bool(c["b_done"]),
                 rescheduled=bool(c["rescheduled_due_date"]),
+                notes=c["notes"] if c["notes"] else None,
             ).model_dump()
         )
     resp = _row_to_plan(plan, done_chapters=done)
@@ -350,7 +352,55 @@ async def reschedule_chapter(
         status=st,
         a_done=bool(ch["a_done"]),
         b_done=bool(ch["b_done"]),
-        rescheduled=True,
+        rescheduled=bool(ch["rescheduled_due_date"]),
+    )
+
+
+@reading_router.put(
+    "/plans/{plan_id}/chapters/{chapter_number}/notes",
+    response_model=ReadingChapterResponse,
+)
+async def update_chapter_notes(
+    plan_id: int,
+    chapter_number: int,
+    body: ReadingNoteUpdate,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    plan = await db.fetchrow(
+        "SELECT id FROM reading_plans WHERE id = $1 AND couple_id = $2",
+        plan_id,
+        couple_id,
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    ch = await db.fetchrow(
+        "SELECT rc.* FROM reading_chapters rc JOIN reading_plans p ON p.id = rc.plan_id "
+        "WHERE rc.plan_id = $1 AND rc.chapter_number = $2",
+        plan_id,
+        chapter_number,
+    )
+    if not ch:
+        raise HTTPException(status_code=404, detail="Chapter not found")
+    notes = body.notes.strip() or None if body.notes else None
+    ch = await db.fetchrow(
+        "UPDATE reading_chapters SET notes = $1 WHERE id = $2 RETURNING *",
+        notes,
+        ch["id"],
+    )
+    now = dt.datetime.now(dt.timezone.utc)
+    eff = ch["rescheduled_due_date"] or ch["due_date"]
+    st = _chapter_status(eff, ch["a_done"], ch["b_done"], bool(ch["rescheduled_due_date"]), now)
+    return ReadingChapterResponse(
+        chapter_number=ch["chapter_number"],
+        due_date=ch["due_date"],
+        effective_due_date=eff,
+        status=st,
+        a_done=bool(ch["a_done"]),
+        b_done=bool(ch["b_done"]),
+        rescheduled=bool(ch["rescheduled_due_date"]),
+        notes=ch["notes"] if ch["notes"] else None,
     )
 
 

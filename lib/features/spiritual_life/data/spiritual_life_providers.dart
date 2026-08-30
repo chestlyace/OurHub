@@ -232,6 +232,10 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
           int planId, int chapterNumber, DateTime to) async =>
       _repo.rescheduleChapter(planId, chapterNumber, to);
 
+  Future<ReadingChapter> saveChapterNotes(
+          int planId, int chapterNumber, String? notes) async =>
+      _repo.saveChapterNotes(planId, chapterNumber, notes);
+
   Future<void> setReminder(ReadingPlan p, bool enabled) async {
     final updated = await _repo.setPlanReminder(p.id, enabled);
     state = state.whenData((list) =>

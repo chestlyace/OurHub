@@ -51,6 +51,7 @@ class ReadingChapter {
     required this.aDone,
     required this.bDone,
     required this.rescheduled,
+    this.notes,
   });
 
   final int chapterNumber;
@@ -60,6 +61,7 @@ class ReadingChapter {
   final bool aDone;
   final bool bDone;
   final bool rescheduled;
+  final String? notes;
 
   factory ReadingChapter.fromJson(Map<String, dynamic> json) => ReadingChapter(
         chapterNumber: json['chapter_number'] as int,
@@ -69,6 +71,7 @@ class ReadingChapter {
         aDone: json['a_done'] as bool,
         bDone: json['b_done'] as bool,
         rescheduled: json['rescheduled'] as bool,
+        notes: json['notes'] as String?,
       );
 
   static ChapterStatus _status(String s) => switch (s) {

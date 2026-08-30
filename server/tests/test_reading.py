@@ -288,3 +288,85 @@ async def test_streak_calendar_with_confirms(client):
     assert day_today["is_complete"] is True
 
 
+async def test_set_and_clear_chapter_notes(client):
+    token = await _register_and_get_token(client, "rn1@c.com")
+    await _create_couple(client, token)
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Genesis",
+                "source_type": "bible",
+                "total_chapters": 2,
+                "start_date": "2026-09-01",
+                "end_date": "2026-09-02",
+            },
+            headers=_auth(token),
+        )
+    ).json()
+
+    set_resp = await client.put(
+        f"/reading/plans/{plan['id']}/chapters/1/notes",
+        json={"notes": "We read Gen 1 at sunrise."},
+        headers=_auth(token),
+    )
+    assert set_resp.status_code == 200
+    assert set_resp.json()["notes"] == "We read Gen 1 at sunrise."
+
+    detail = (
+        await client.get(f"/reading/plans/{plan['id']}", headers=_auth(token))
+    ).json()
+    ch1 = next(c for c in detail["chapters"] if c["chapter_number"] == 1)
+    assert ch1["notes"] == "We read Gen 1 at sunrise."
+
+    cleared = await client.put(
+        f"/reading/plans/{plan['id']}/chapters/1/notes",
+        json={"notes": None},
+        headers=_auth(token),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["notes"] is None
+    # an empty string clears too
+    re_set = await client.put(
+        f"/reading/plans/{plan['id']}/chapters/1/notes",
+        json={"notes": "  "},
+        headers=_auth(token),
+    )
+    assert re_set.status_code == 200
+    assert re_set.json()["notes"] is None
+    detail2 = (
+        await client.get(f"/reading/plans/{plan['id']}", headers=_auth(token))
+    ).json()
+    ch1b = next(c for c in detail2["chapters"] if c["chapter_number"] == 1)
+    assert ch1b["notes"] is None
+
+
+async def test_other_couple_cannot_set_chapter_notes(client):
+    alice = await _register_and_get_token(client, "rn2a@c.com")
+    await _create_couple(client, alice)
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Exodus",
+                "source_type": "bible",
+                "total_chapters": 1,
+                "start_date": "2026-09-01",
+                "end_date": "2026-09-01",
+            },
+            headers=_auth(alice),
+        )
+    ).json()
+
+    eve = await _register_and_get_token(client, "rn2e@c.com")
+    await _create_couple(client, eve, name="Eve")
+    resp = await client.put(
+        f"/reading/plans/{plan['id']}/chapters/1/notes",
+        json={"notes": "intrusion"},
+        headers=_auth(eve),
+    )
+    assert resp.status_code == 404
+
+
+
+

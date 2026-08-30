@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
@@ -178,6 +179,103 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
     );
   }
 
+  Future<void> _editChapterNotes(ReadingChapter c) async {
+    final controller = TextEditingController(text: c.notes ?? '');
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NeuColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final bottomInset = MediaQuery.of(sheetContext).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Notes for Chapter ${c.chapterNumber}',
+                  style: AppTextStyles.headlineMd
+                      .copyWith(color: NeuColors.onSurface)),
+              const SizedBox(height: 4),
+              Text('Shared between you and your partner.',
+                  style: AppTextStyles.labelCaps
+                      .copyWith(color: NeuColors.onSurfaceVariant)),
+              const SizedBox(height: 16),
+              NeuWell(
+                borderRadius: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                child: TextField(
+                  controller: controller,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 2000,
+                  style:
+                      AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
+                  decoration: const InputDecoration(
+                    hintText: 'What did you read together today?',
+                    border: InputBorder.none,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: NeuButton(
+                      expanded: true,
+                      circle: false,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      color: NeuColors.surfaceContainerHigh,
+                      onTap: () => Navigator.pop(sheetContext, null),
+                      child: Text('Cancel',
+                          style: AppTextStyles.bodyMd
+                              .copyWith(color: NeuColors.onSurfaceVariant)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: NeuButton(
+                      expanded: true,
+                      circle: false,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      color: NeuColors.primary,
+                      onTap: () => Navigator.pop(sheetContext, controller.text),
+                      child: Text('Save',
+                          style: AppTextStyles.bodyMd.copyWith(
+                              color: NeuColors.onPrimary,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+              ),
+              if ((c.notes ?? '').isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(sheetContext, ''),
+                    child: Text('Clear notes',
+                        style: AppTextStyles.bodyMd
+                            .copyWith(color: NeuColors.error)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+    if (result == null || !mounted) return;
+    await ref.read(readingPlansProvider.notifier).saveChapterNotes(
+        widget.plan.id, c.chapterNumber,
+        result.trim().isEmpty ? null : result.trim());
+    await _loadChapters();
+  }
+
   Widget _chapterRow(ReadingChapter c) {
     final statusColor = c.status == ChapterStatus.done
         ? NeuColors.primary
@@ -220,6 +318,19 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                 border: Border.all(color: statusColor.withValues(alpha: 0.4))),
             child: Text(c.status.name,
                 style: AppTextStyles.labelCaps.copyWith(color: statusColor)),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: Icon(
+              c.notes == null || c.notes!.isEmpty
+                  ? Icons.sticky_note_2_outlined
+                  : Icons.sticky_note_2,
+              size: 18,
+              color: (c.notes == null || c.notes!.isEmpty)
+                  ? NeuColors.onSurfaceVariant
+                  : NeuColors.tertiary,
+            ),
+            onPressed: () => _editChapterNotes(c),
           ),
           const SizedBox(width: 8),
           IconButton(
