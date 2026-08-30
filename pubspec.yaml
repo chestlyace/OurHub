@@ -56,6 +56,11 @@ dependencies:
   record: ^5.1.0
   just_audio: ^0.9.42
   path_provider: ^2.1.5
+  flutter_local_notifications: ^22.3.0
+  timezone: ^0.11.1
+  google_sign_in: ^6.2.1
+  googleapis: ^14.0.0
+  extension_google_sign_in_as_googleapis_auth: ^2.0.13
 
 dev_dependencies:
   flutter_test:

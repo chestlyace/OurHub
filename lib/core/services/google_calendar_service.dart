@@ -1,0 +1,75 @@
+import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:googleapis/calendar/v3.dart' as gcal;
+
+import '../../features/calendar/domain/calendar_event.dart';
+
+/// One-way export of OurHub events into the user's primary Google Calendar.
+/// Deliberately no two-way sync: we only insert and remember the remote id.
+class GoogleCalendarService {
+  final GoogleSignIn _signIn = GoogleSignIn(
+    scopes: [gcal.CalendarApi.calendarEventsScope],
+  );
+
+  /// Signs in (showing the account picker when needed) and inserts [event]
+  /// into the primary calendar. Returns the created Google event id.
+  Future<String> exportEvent(CalendarEvent event) async {
+    final account = await _signIn.signIn();
+    if (account == null) {
+      throw const GoogleExportCancelledException();
+    }
+
+    final client = await _signIn.authenticatedClient();
+    if (client == null) {
+      throw GoogleExportException('Google sign-in did not yield an auth client');
+    }
+
+    final localStart = event.startAt.toLocal();
+    final localEnd = (event.endAt ?? localStart.add(const Duration(hours: 1))).toLocal();
+
+    final googleEvent = gcal.Event(
+      summary: event.title,
+      location: (event.location == null || event.location!.isEmpty)
+          ? null
+          : event.location,
+      start: gcal.EventDateTime(
+        dateTime: localStart,
+        timeZone: localStart.timeZoneName,
+        date: event.allDay ? _dateOnly(localStart) : null,
+      ),
+      end: gcal.EventDateTime(
+        dateTime: localEnd,
+        timeZone: localEnd.timeZoneName,
+        date: event.allDay ? _dateOnly(localEnd) : null,
+      ),
+    );
+
+    try {
+      final created =
+          await gcal.CalendarApi(client).events.insert(googleEvent, 'primary');
+      return created.id!;
+    } finally {
+      client.close();
+    }
+  }
+
+  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+}
+
+final googleCalendarServiceProvider = Provider<GoogleCalendarService>((ref) {
+  return GoogleCalendarService();
+});
+
+class GoogleExportException implements Exception {
+  const GoogleExportException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class GoogleExportCancelledException extends GoogleExportException {
+  const GoogleExportCancelledException() : super('Export cancelled');
+}
