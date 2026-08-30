@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Settings - Twofold</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "surface-tint": "#adc6ff",
+                      "tertiary-container": "#ef6719",
+                      "tertiary-fixed-dim": "#ffb595",
+                      "on-error-container": "#ffdad6",
+                      "on-tertiary": "#571e00",
+                      "outline-variant": "#414755",
+                      "primary-fixed-dim": "#adc6ff",
+                      "on-primary-container": "#00285c",
+                      "outline": "#8b90a0",
+                      "inverse-primary": "#005bc1",
+                      "on-secondary-fixed": "#0c006b",
+                      "on-background": "#e5e2e1",
+                      "on-tertiary-container": "#4c1a00",
+                      "surface": "#131313",
+                      "on-secondary-fixed-variant": "#332dbc",
+                      "on-tertiary-fixed": "#351000",
+                      "surface-bright": "#393939",
+                      "primary": "#adc6ff",
+                      "on-primary": "#002e69",
+                      "tertiary": "#ffb595",
+                      "on-surface": "#e5e2e1",
+                      "surface-dim": "#131313",
+                      "surface-variant": "#353534",
+                      "on-tertiary-fixed-variant": "#7c2e00",
+                      "on-primary-fixed": "#001a41",
+                      "on-secondary-container": "#b1b1ff",
+                      "secondary-fixed": "#e2dfff",
+                      "on-surface-variant": "#c1c6d7",
+                      "background": "#131313",
+                      "on-error": "#690005",
+                      "surface-container-highest": "#353534",
+                      "tertiary-fixed": "#ffdbcc",
+                      "surface-container-lowest": "#0e0e0e",
+                      "on-primary-fixed-variant": "#004493",
+                      "surface-container-high": "#2a2a2a",
+                      "secondary-container": "#3630bf",
+                      "inverse-on-surface": "#313030",
+                      "on-secondary": "#1800a7",
+                      "surface-container": "#201f1f",
+                      "secondary": "#c2c1ff",
+                      "primary-fixed": "#d8e2ff",
+                      "error": "#ffb4ab",
+                      "primary-container": "#4b8eff",
+                      "secondary-fixed-dim": "#c2c1ff",
+                      "inverse-surface": "#e5e2e1",
+                      "surface-container-low": "#1c1b1b",
+                      "error-container": "#93000a"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "md": "16px",
+                      "unit": "4px",
+                      "xl": "32px",
+                      "margin-mobile": "20px",
+                      "sm": "8px",
+                      "lg": "24px",
+                      "gutter": "16px",
+                      "xs": "4px"
+              },
+              "fontFamily": {
+                      "headline-md": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "body-md": [
+                              "Inter"
+                      ],
+                      "headline-lg-mobile": [
+                              "Inter"
+                      ],
+                      "label-caps": [
+                              "Inter"
+                      ],
+                      "display": [
+                              "Inter"
+                      ],
+                      "headline-sm": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "headline-md": [
+                              "22px",
+                              {
+                                      "lineHeight": "28px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-lg": [
+                              "17px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-md": [
+                              "15px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-lg-mobile": [
+                              "24px",
+                              {
+                                      "lineHeight": "30px",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.05em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display": [
+                              "34px",
+                              {
+                                      "lineHeight": "41px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "headline-sm": [
+                              "17px",
+                              {
+                                      "lineHeight": "22px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-lg": [
+                              "28px",
+                              {
+                                      "lineHeight": "34px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "700"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        /* Custom Neumorphic Utilities */
+        .neu-extruded {
+            background: #131313;
+            box-shadow:  5px 5px 10px #0a0a0a,
+                         -5px -5px 10px #1c1c1c;
+        }
+        .neu-inverted {
+            background: #131313;
+            box-shadow: inset 5px 5px 10px #0a0a0a,
+                        inset -5px -5px 10px #1c1c1c;
+        }
+        .neu-toggle {
+            background: #131313;
+            box-shadow: inset 3px 3px 6px #0a0a0a,
+                        inset -3px -3px 6px #1c1c1c;
+        }
+        .neu-toggle-knob {
+            background: #131313;
+            box-shadow: 2px 2px 5px #0a0a0a,
+                       -2px -2px 5px #1c1c1c;
+        }
+        .neu-button:active {
+            box-shadow: inset 5px 5px 10px #0a0a0a,
+                        inset -5px -5px 10px #1c1c1c;
+        }
+        
+        /* Swatch Selection Ring */
+        .swatch-selected::after {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            border: 2px solid #adc6ff;
+            opacity: 0.5;
+        }
+
+        /* Pulsing Badge Animation */
+        @keyframes subtlePulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.02); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+        .pulse-badge {
+            animation: subtlePulse 2s ease-in-out infinite;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background min-h-screen pb-32 pt-24 font-body-md selection:bg-primary-container selection:text-on-primary-container">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-transparent flex justify-between items-center px-margin-mobile py-md">
+<div class="flex items-center gap-sm">
+<div class="w-10 h-10 rounded-full overflow-hidden neu-extruded flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="A close up, cinematic portrait of a smiling partner in soft, warm lighting. The aesthetic is intimate and neomorphic dark mode, suitable for a personal couples app avatar." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB9yc8tog0gel-d6HrKBYXadCQ7J7bMd1ungp-UvlKTzpgY8AxhXaak3QHNIHB74xX_WLDb2YdPTrNXGehibxA3lB0KtSLR_XnEBe799YBrzDj3AdvogKyzvu5t7BMObF8fnOt_IxGr4QOABdGW6hp-V3di6yFGK5w_E3yIwBxjIyN1a7c_lmlD8HNt4AALeccBu2BvyTjhogeQhhyTzHr9emxfKmcKBGuiWrix4oDenPefPv90mZgKWg"/>
+</div>
+<h1 class="font-display text-display text-primary dark:text-primary tracking-tight">Twofold</h1>
+</div>
+<div class="flex items-center">
+<button class="flex items-center gap-1 neu-extruded px-3 py-1.5 rounded-full hover:opacity-80 transition-all duration-300 ease-in-out">
+<span class="font-headline-sm text-headline-sm-mobile md:font-headline-sm md:text-headline-sm text-on-background">7</span>
+<span>🔥</span>
+</button>
+</div>
+</header>
+<main class="px-margin-mobile max-w-2xl mx-auto space-y-xl">
+<!-- Header -->
+<section class="mt-lg">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile md:font-headline-lg md:text-headline-lg text-primary mb-sm">Settings</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Customize your shared experience.</p>
+</section>
+<!-- Colors & Appearance -->
+<section class="neu-extruded rounded-[24px] p-lg space-y-lg">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-background mb-md">Appearance</h3>
+<div class="space-y-md">
+<!-- App Accent -->
+<div>
+<label class="font-body-md text-body-md text-on-surface-variant block mb-sm">App Accent Color</label>
+<div class="flex gap-sm">
+<button class="w-10 h-10 rounded-full bg-primary swatch-selected relative"></button>
+<button class="w-10 h-10 rounded-full bg-tertiary-container hover:scale-105 transition-transform"></button>
+<button class="w-10 h-10 rounded-full bg-[#B1E5CE] hover:scale-105 transition-transform"></button>
+<button class="w-10 h-10 rounded-full bg-[#E5B1D0] hover:scale-105 transition-transform"></button>
+</div>
+</div>
+<!-- Partner Color -->
+<div class="pt-sm">
+<label class="font-body-md text-body-md text-on-surface-variant block mb-sm">Partner Identifier</label>
+<div class="flex gap-sm">
+<button class="w-10 h-10 rounded-full bg-[#E5B1D0] swatch-selected relative"></button>
+<button class="w-10 h-10 rounded-full bg-[#B1D0E5] hover:scale-105 transition-transform"></button>
+<button class="w-10 h-10 rounded-full bg-tertiary-fixed-dim hover:scale-105 transition-transform"></button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Notifications -->
+<section class="neu-extruded rounded-[24px] p-lg">
+<h3 class="font-headline-sm text-headline-sm text-on-background mb-lg">Notifications</h3>
+<div class="space-y-md">
+<!-- Toggle Item -->
+<div class="flex justify-between items-center">
+<div>
+<p class="font-body-lg text-body-lg text-on-background">Goal Updates</p>
+<p class="font-body-md text-body-md text-on-surface-variant">When progress is made</p>
+</div>
+<button class="w-14 h-8 rounded-full neu-toggle relative transition-colors duration-300" style="background: var(--color-primary-container)">
+<div class="absolute right-1 top-1 w-6 h-6 rounded-full bg-primary neu-toggle-knob transition-transform duration-300"></div>
+</button>
+</div>
+<div class="h-px bg-surface-variant/50 w-full"></div>
+<!-- Toggle Item -->
+<div class="flex justify-between items-center">
+<div>
+<p class="font-body-lg text-body-lg text-on-background">Journal Entries</p>
+<p class="font-body-md text-body-md text-on-surface-variant">New shared reflections</p>
+</div>
+<button class="w-14 h-8 rounded-full neu-toggle relative transition-colors duration-300">
+<div class="absolute left-1 top-1 w-6 h-6 rounded-full bg-surface-variant neu-toggle-knob transition-transform duration-300"></div>
+</button>
+</div>
+<div class="h-px bg-surface-variant/50 w-full"></div>
+<!-- Toggle Item -->
+<div class="flex justify-between items-center">
+<div>
+<p class="font-body-lg text-body-lg text-on-background">Daily Prompts</p>
+<p class="font-body-md text-body-md text-on-surface-variant">Morning connection questions</p>
+</div>
+<button class="w-14 h-8 rounded-full neu-toggle relative transition-colors duration-300" style="background: var(--color-primary-container)">
+<div class="absolute right-1 top-1 w-6 h-6 rounded-full bg-primary neu-toggle-knob transition-transform duration-300"></div>
+</button>
+</div>
+</div>
+</section>
+<!-- Security / PIN -->
+<section class="neu-extruded rounded-[24px] p-lg">
+<div class="flex justify-between items-start mb-md">
+<h3 class="font-headline-sm text-headline-sm text-on-background">Shared PIN</h3>
+<span class="material-symbols-outlined text-primary" data-weight="fill" style="font-variation-settings: 'FILL' 1;">lock</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mb-lg">A unified PIN ensures both partners have access to sensitive shared settings.</p>
+<div class="neu-inverted rounded-xl p-md flex items-center justify-between mb-md">
+<div class="flex gap-2">
+<div class="w-3 h-3 rounded-full bg-on-background"></div>
+<div class="w-3 h-3 rounded-full bg-on-background"></div>
+<div class="w-3 h-3 rounded-full bg-on-background"></div>
+<div class="w-3 h-3 rounded-full bg-on-background"></div>
+</div>
+<button class="font-label-caps text-label-caps text-primary hover:opacity-80 transition-opacity">CHANGE</button>
+</div>
+<!-- Pending State -->
+<div class="flex items-center gap-sm bg-surface-variant/30 rounded-lg p-sm pulse-badge border border-tertiary-container/30">
+<span class="material-symbols-outlined text-tertiary-container text-sm">pending</span>
+<span class="font-body-md text-body-md text-tertiary-fixed-dim text-sm">Waiting for partner approval on PIN change...</span>
+</div>
+</section>
+<!-- Danger Zone -->
+<section class="neu-extruded rounded-[24px] p-lg border border-error/20">
+<h3 class="font-headline-sm text-headline-sm text-error mb-sm">Danger Zone</h3>
+<button class="w-full py-md neu-extruded neu-button rounded-xl font-headline-sm text-headline-sm text-error text-center transition-all">
+                 Disconnect Account
+             </button>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-md left-0 right-0 z-50 flex justify-around items-center px-lg py-sm bg-surface/60 backdrop-blur-xl border border-white/5 shadow-lg w-[90%] max-w-md mx-auto rounded-full left-1/2 -translate-x-1/2">
+<button class="flex items-center justify-center text-on-surface-variant w-12 h-12 hover:bg-surface-variant/50 rounded-full transition-transform duration-200">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+</button>
+<button class="flex items-center justify-center text-on-surface-variant w-12 h-12 hover:bg-surface-variant/50 rounded-full transition-transform duration-200">
+<span class="material-symbols-outlined" data-icon="military_tech">military_tech</span>
+</button>
+<button class="flex items-center justify-center text-on-surface-variant w-12 h-12 hover:bg-surface-variant/50 rounded-full transition-transform duration-200">
+<span class="material-symbols-outlined" data-icon="calendar_today">calendar_today</span>
+</button>
+<!-- Active Tab: Settings -->
+<button class="flex items-center justify-center bg-primary-container text-on-primary-container rounded-full w-12 h-12 shadow-inner scale-90 transition-transform duration-200">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</nav>
+<script>
+        // Simple toggle interactivity for demonstration
+        document.querySelectorAll('button.neu-toggle').forEach(toggle => {
+            toggle.addEventListener('click', function() {
+                const knob = this.querySelector('.neu-toggle-knob');
+                const isOff = knob.classList.contains('bg-surface-variant');
+                
+                if (isOff) {
+                    this.style.background = 'var(--color-primary-container)';
+                    knob.classList.remove('bg-surface-variant', 'left-1');
+                    knob.classList.add('bg-primary', 'right-1');
+                    // Workaround for tailwind right-1 absolute positioning toggle
+                    knob.style.left = 'auto';
+                    knob.style.right = '4px';
+                } else {
+                    this.style.background = '#131313'; // reset to base
+                    knob.classList.remove('bg-primary', 'right-1');
+                    knob.classList.add('bg-surface-variant', 'left-1');
+                    knob.style.right = 'auto';
+                    knob.style.left = '4px';
+                }
+            });
+        });
+    </script>
+</body></html>

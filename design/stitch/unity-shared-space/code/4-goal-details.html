@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Goal Details</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-tint": "#adc6ff",
+                        "tertiary-container": "#ef6719",
+                        "tertiary-fixed-dim": "#ffb595",
+                        "on-error-container": "#ffdad6",
+                        "on-tertiary": "#571e00",
+                        "outline-variant": "#414755",
+                        "primary-fixed-dim": "#adc6ff",
+                        "on-primary-container": "#00285c",
+                        "outline": "#8b90a0",
+                        "inverse-primary": "#005bc1",
+                        "on-secondary-fixed": "#0c006b",
+                        "on-background": "#e5e2e1",
+                        "on-tertiary-container": "#4c1a00",
+                        "surface": "#131313",
+                        "on-secondary-fixed-variant": "#332dbc",
+                        "on-tertiary-fixed": "#351000",
+                        "surface-bright": "#393939",
+                        "primary": "#adc6ff",
+                        "on-primary": "#002e69",
+                        "tertiary": "#ffb595",
+                        "on-surface": "#e5e2e1",
+                        "surface-dim": "#131313",
+                        "surface-variant": "#353534",
+                        "on-tertiary-fixed-variant": "#7c2e00",
+                        "on-primary-fixed": "#001a41",
+                        "on-secondary-container": "#b1b1ff",
+                        "secondary-fixed": "#e2dfff",
+                        "on-surface-variant": "#c1c6d7",
+                        "background": "#131313",
+                        "on-error": "#690005",
+                        "surface-container-highest": "#353534",
+                        "tertiary-fixed": "#ffdbcc",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-primary-fixed-variant": "#004493",
+                        "surface-container-high": "#2a2a2a",
+                        "secondary-container": "#3630bf",
+                        "inverse-on-surface": "#313030",
+                        "on-secondary": "#1800a7",
+                        "surface-container": "#201f1f",
+                        "secondary": "#c2c1ff",
+                        "primary-fixed": "#d8e2ff",
+                        "error": "#ffb4ab",
+                        "primary-container": "#4b8eff",
+                        "secondary-fixed-dim": "#c2c1ff",
+                        "inverse-surface": "#e5e2e1",
+                        "surface-container-low": "#1c1b1b",
+                        "error-container": "#93000a"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "md": "16px",
+                        "unit": "4px",
+                        "xl": "32px",
+                        "margin-mobile": "20px",
+                        "sm": "8px",
+                        "lg": "24px",
+                        "gutter": "16px",
+                        "xs": "4px"
+                    },
+                    "fontFamily": {
+                        "headline-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "body-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "display": ["Inter"],
+                        "headline-sm": ["Inter"],
+                        "headline-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "headline-md": ["22px", { "lineHeight": "28px", "fontWeight": "600" }],
+                        "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "body-md": ["15px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "30px", "fontWeight": "700" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "display": ["34px", { "lineHeight": "41px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-sm": ["17px", { "lineHeight": "22px", "fontWeight": "600" }],
+                        "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.01em", "fontWeight": "700" }]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .neumorphic-convex {
+            background: linear-gradient(145deg, #222121, #1c1b1b);
+            box-shadow: 4px 4px 8px #0f0e0e, -4px -4px 8px #2b2a2a;
+        }
+        .neumorphic-concave {
+            background: #1c1b1b;
+            box-shadow: inset 4px 4px 8px #0f0e0e, inset -4px -4px 8px #292828;
+        }
+        .neumorphic-checkbox-checked {
+             box-shadow: inset 2px 2px 4px #0f0e0e, inset -2px -2px 4px #292828;
+             background-color: #4b8eff; /* primary-container */
+        }
+        .glass-panel {
+            background: rgba(32, 31, 31, 0.4);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-surface font-body-lg antialiased min-h-screen flex flex-col items-center">
+<!-- Top Navigation (Contextual, Back Action) -->
+<header class="w-full top-0 bg-transparent flex justify-between items-center px-margin-mobile py-md z-10 sticky">
+<button class="w-10 h-10 rounded-full neumorphic-convex flex items-center justify-center text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">arrow_back</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm-mobile md:font-headline-sm md:text-headline-sm text-on-surface">Goal Details</h1>
+<button class="w-10 h-10 rounded-full neumorphic-convex flex items-center justify-center text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">more_horiz</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="w-full max-w-md px-margin-mobile pb-32 flex-1 flex flex-col gap-xl">
+<!-- Header Section: Title & Progress Ring -->
+<section class="flex flex-col items-center mt-sm">
+<div class="relative w-48 h-48 mb-lg flex items-center justify-center">
+<!-- Neumorphic Base Ring -->
+<div class="absolute inset-0 rounded-full neumorphic-concave"></div>
+<!-- SVG Progress Ring -->
+<svg class="absolute inset-0 w-full h-full transform -rotate-90" viewbox="0 0 100 100">
+<circle cx="50" cy="50" fill="none" r="45" stroke="transparent" stroke-width="6"></circle>
+<circle class="transition-all duration-1000 ease-out" cx="50" cy="50" fill="none" r="45" stroke="#4b8eff" stroke-dasharray="283" stroke-dashoffset="85" stroke-linecap="round" stroke-width="8"></circle>
+</svg>
+<div class="flex flex-col items-center justify-center z-10">
+<span class="font-display text-display text-primary">70%</span>
+<span class="font-label-caps text-label-caps text-on-surface-variant uppercase">Completed</span>
+</div>
+</div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-center mb-sm">Save for Paris Trip</h2>
+<p class="font-body-md text-body-md text-on-surface-variant text-center max-w-[280px]">We're making great progress towards our romantic getaway.</p>
+<!-- Deadline Chip -->
+<div class="mt-md px-4 py-2 rounded-full border border-outline-variant bg-surface-container flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary-container" style="font-variation-settings: 'FILL' 1;">calendar_today</span>
+<span class="font-label-caps text-label-caps text-on-surface">Due: Oct 15, 2024</span>
+</div>
+</section>
+<!-- Reminder Frequency Selector (Pill-shaped Neumorphic) -->
+<section>
+<h3 class="font-headline-sm text-headline-sm mb-md text-on-surface-variant px-2">Reminders</h3>
+<div class="flex p-1 rounded-full neumorphic-concave w-full justify-between">
+<button class="flex-1 py-3 text-center rounded-full font-label-caps text-label-caps text-on-surface-variant hover:text-on-surface transition-colors">Daily</button>
+<button class="flex-1 py-3 text-center rounded-full font-label-caps text-label-caps bg-surface-container-highest text-primary shadow-[0_2px_4px_rgba(0,0,0,0.4)] transition-colors">Weekly</button>
+<button class="flex-1 py-3 text-center rounded-full font-label-caps text-label-caps text-on-surface-variant hover:text-on-surface transition-colors">Monthly</button>
+</div>
+</section>
+<!-- Task Checklist -->
+<section>
+<div class="flex justify-between items-end mb-md px-2">
+<h3 class="font-headline-sm text-headline-sm text-on-surface-variant">Milestones</h3>
+<span class="font-label-caps text-label-caps text-primary">3 / 5 Done</span>
+</div>
+<div class="flex flex-col gap-sm">
+<!-- Completed Task -->
+<div class="p-md rounded-xl neumorphic-convex flex items-center gap-md opacity-70">
+<div class="w-6 h-6 rounded-md flex items-center justify-center cursor-pointer transition-all duration-300 neumorphic-checkbox-checked text-background">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+<span class="font-body-lg text-body-lg line-through text-on-surface-variant">Book Flights</span>
+</div>
+<!-- Completed Task -->
+<div class="p-md rounded-xl neumorphic-convex flex items-center gap-md opacity-70">
+<div class="w-6 h-6 rounded-md flex items-center justify-center cursor-pointer transition-all duration-300 neumorphic-checkbox-checked text-background">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+<span class="font-body-lg text-body-lg line-through text-on-surface-variant">Reserve Hotel</span>
+</div>
+<!-- Active Task -->
+<div class="p-md rounded-xl neumorphic-convex flex items-center gap-md">
+<div class="w-6 h-6 rounded-md neumorphic-concave flex items-center justify-center cursor-pointer transition-all duration-300">
+</div>
+<span class="font-body-lg text-body-lg">Plan Itinerary</span>
+</div>
+<!-- Active Task -->
+<div class="p-md rounded-xl neumorphic-convex flex items-center gap-md">
+<div class="w-6 h-6 rounded-md neumorphic-concave flex items-center justify-center cursor-pointer transition-all duration-300">
+</div>
+<span class="font-body-lg text-body-lg">Buy Museum Passes</span>
+</div>
+</div>
+</section>
+</main>
+<!-- Suppressed BottomNavBar & FAB: Linear/Task-Focused context (Goal Details implies deep linking/back action needed, thus suppressing global nav) -->
+<script>
+        // Simple script to toggle mock checkboxes for visual interaction
+        document.querySelectorAll('.neumorphic-concave, .neumorphic-checkbox-checked').forEach(box => {
+            box.addEventListener('click', function() {
+                if(this.classList.contains('neumorphic-concave')) {
+                    this.classList.remove('neumorphic-concave');
+                    this.classList.add('neumorphic-checkbox-checked');
+                    this.innerHTML = `<span class="material-symbols-outlined text-[16px] text-background" style="font-variation-settings: 'FILL' 1;">check</span>`;
+                    this.nextElementSibling.classList.add('line-through', 'text-on-surface-variant');
+                    this.parentElement.classList.add('opacity-70');
+                } else {
+                    this.classList.remove('neumorphic-checkbox-checked');
+                    this.classList.add('neumorphic-concave');
+                    this.innerHTML = '';
+                    this.nextElementSibling.classList.remove('line-through', 'text-on-surface-variant');
+                    this.parentElement.classList.remove('opacity-70');
+                }
+            });
+        });
+    </script>
+</body></html>

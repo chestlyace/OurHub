@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Journal Filter Sheet</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-surface-variant": "#c1c6d7",
+                        "error": "#ffb4ab",
+                        "tertiary-fixed": "#ffdbcc",
+                        "on-secondary": "#1800a7",
+                        "primary-fixed": "#d8e2ff",
+                        "on-primary": "#002e69",
+                        "on-tertiary": "#571e00",
+                        "inverse-primary": "#005bc1",
+                        "outline": "#8b90a0",
+                        "tertiary": "#ffb595",
+                        "on-secondary-fixed": "#0c006b",
+                        "on-primary-fixed": "#001a41",
+                        "surface-dim": "#131313",
+                        "tertiary-fixed-dim": "#ffb595",
+                        "surface-container-high": "#2a2a2a",
+                        "on-primary-container": "#00285c",
+                        "on-surface": "#e5e2e1",
+                        "on-secondary-container": "#b1b1ff",
+                        "secondary": "#c2c1ff",
+                        "on-error-container": "#ffdad6",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-primary-fixed-variant": "#004493",
+                        "surface-bright": "#393939",
+                        "outline-variant": "#414755",
+                        "on-tertiary-fixed-variant": "#7c2e00",
+                        "error-container": "#93000a",
+                        "on-tertiary-container": "#4c1a00",
+                        "surface-tint": "#adc6ff",
+                        "primary-fixed-dim": "#adc6ff",
+                        "secondary-fixed-dim": "#c2c1ff",
+                        "tertiary-container": "#ef6719",
+                        "secondary-container": "#3630bf",
+                        "surface-container-highest": "#353534",
+                        "surface-variant": "#353534",
+                        "on-secondary-fixed-variant": "#332dbc",
+                        "on-error": "#690005",
+                        "secondary-fixed": "#e2dfff",
+                        "on-tertiary-fixed": "#351000",
+                        "inverse-surface": "#e5e2e1",
+                        "surface": "#131313",
+                        "surface-container": "#201f1f",
+                        "primary": "#adc6ff",
+                        "primary-container": "#4b8eff",
+                        "background": "#131313",
+                        "surface-container-low": "#1c1b1b",
+                        "inverse-on-surface": "#313030",
+                        "on-background": "#e5e2e1"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "sm": "8px",
+                        "gutter": "16px",
+                        "md": "16px",
+                        "xl": "32px",
+                        "xs": "4px",
+                        "margin-mobile": "20px",
+                        "unit": "4px",
+                        "lg": "24px"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "headline-md": ["Inter"],
+                        "headline-sm": ["Inter"],
+                        "display": ["Inter"],
+                        "body-md": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "headline-lg-mobile": ["Inter"]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        
+        /* Neumorphic Dark Mode Utilities */
+        .neu-pressed {
+            background: #1c1b1b;
+            box-shadow: inset 4px 4px 8px #0e0e0e, 
+                        inset -4px -4px 8px #2a2a2a;
+        }
+        .neu-flat {
+            background: #201f1f;
+            box-shadow: 6px 6px 12px #0e0e0e, 
+                        -6px -6px 12px #2a2a2a;
+        }
+        .neu-concave {
+            background: linear-gradient(145deg, #1d1c1c, #222121);
+            box-shadow: 6px 6px 12px #0e0e0e, 
+                        -6px -6px 12px #2a2a2a;
+        }
+
+        /* Custom Scrollbar for filter options */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        .backdrop-blur-xl {
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background font-body-md overflow-hidden">
+<!-- Background Content (Simulating a Journal List) -->
+<div class="relative min-h-screen w-full p-gutter flex flex-col gap-md opacity-40">
+<header class="flex items-center justify-between pt-lg">
+<h1 class="text-display text-primary">Journal</h1>
+<div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface-container-high shadow-lg">
+<span class="material-symbols-outlined text-on-surface" data-icon="search">search</span>
+</div>
+</header>
+<div class="space-y-4">
+<div class="p-md rounded-xl bg-surface-container border border-outline-variant/30">
+<p class="text-label-caps text-on-surface-variant mb-xs">MONDAY, OCT 24</p>
+<h3 class="text-headline-sm text-on-surface">The misty morning in the valley</h3>
+<p class="text-body-md text-on-surface-variant mt-sm">Woke up to the sound of distant bells. The fog was thick...</p>
+</div>
+<div class="p-md rounded-xl bg-surface-container border border-outline-variant/30">
+<p class="text-label-caps text-on-surface-variant mb-xs">SUNDAY, OCT 23</p>
+<h3 class="text-headline-sm text-on-surface">Reflection on the new workspace</h3>
+<p class="text-body-md text-on-surface-variant mt-sm">Finally organized the desk. The minimalist approach feels right...</p>
+</div>
+<div class="p-md rounded-xl bg-surface-container border border-outline-variant/30">
+<p class="text-label-caps text-on-surface-variant mb-xs">SATURDAY, OCT 22</p>
+<h3 class="text-headline-sm text-on-surface">Coffee and code</h3>
+<p class="text-body-md text-on-surface-variant mt-sm">Sometimes the best solutions come when you're not looking...</p>
+</div>
+</div>
+</div>
+<!-- Bottom Sheet Container (Shared Component - Handled logic) -->
+<div class="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-[2px]">
+<!-- Bottom Sheet Wrapper -->
+<div class="relative w-full max-w-2xl mx-auto flex flex-col bg-surface-dim/95 backdrop-blur-xl border-t border-outline-variant/20 rounded-t-[32px] shadow-[0_-8px_40px_rgba(0,0,0,0.5)]">
+<!-- Shared Header Portion Implementation -->
+<div class="flex flex-col items-stretch">
+<!-- Drag Handle -->
+<button class="flex h-8 w-full items-center justify-center">
+<div class="h-1.5 w-12 rounded-full bg-outline-variant/50"></div>
+</button>
+<div class="flex-1 pb-10">
+<div class="flex items-center justify-between px-gutter py-2">
+<button class="text-on-surface-variant text-body-md font-medium px-2">Cancel</button>
+<h4 class="text-on-surface text-headline-sm font-bold text-center">Filter Journal</h4>
+<button class="text-primary text-body-md font-bold px-2">Apply</button>
+</div>
+<!-- Main Segmented Pill Control (Tactile) -->
+<div class="px-gutter py-md">
+<div class="flex h-12 w-full items-center justify-center rounded-full bg-surface-container-lowest border border-outline-variant/20 p-1 shadow-inner">
+<label class="flex cursor-pointer h-full grow items-center justify-center overflow-hidden rounded-full px-2 transition-all duration-300 has-[:checked]:bg-primary-container/20 has-[:checked]:text-primary text-on-surface-variant text-sm font-semibold">
+<span class="truncate">Day</span>
+<input checked="" class="invisible w-0" name="filter-type" type="radio" value="Day"/>
+</label>
+<label class="flex cursor-pointer h-full grow items-center justify-center overflow-hidden rounded-full px-2 transition-all duration-300 has-[:checked]:bg-primary-container/20 has-[:checked]:text-primary text-on-surface-variant text-sm font-semibold">
+<span class="truncate">Time</span>
+<input class="invisible w-0" name="filter-type" type="radio" value="Time"/>
+</label>
+<label class="flex cursor-pointer h-full grow items-center justify-center overflow-hidden rounded-full px-2 transition-all duration-300 has-[:checked]:bg-primary-container/20 has-[:checked]:text-primary text-on-surface-variant text-sm font-semibold">
+<span class="truncate">Month</span>
+<input class="invisible w-0" name="filter-type" type="radio" value="Month"/>
+</label>
+</div>
+</div>
+<!-- Day Section (Active) -->
+<div class="animate-in fade-in slide-in-from-bottom-2 duration-500" id="filter-section-day">
+<h3 class="text-on-surface text-headline-sm px-gutter pb-sm pt-md">Select Weekdays</h3>
+<div class="flex gap-sm px-gutter py-sm overflow-x-auto hide-scrollbar pr-gutter">
+<!-- Neumorphic Buttons -->
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container neu-flat active:neu-pressed transition-all duration-150">
+<span class="text-primary font-bold">Mon</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Tue</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Wed</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Thu</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Fri</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Sat</span>
+</button>
+<button class="flex h-12 min-w-[64px] items-center justify-center rounded-xl bg-surface-container-high border border-outline-variant/20">
+<span class="text-on-surface font-medium">Sun</span>
+</button>
+</div>
+</div>
+<!-- Time Section (Alternative View) -->
+<div class="px-gutter pt-lg" id="filter-section-time">
+<h3 class="text-on-surface text-headline-sm pb-gutter">Time Range</h3>
+<div class="space-y-lg px-2">
+<!-- Custom Neumorphic Slider -->
+<div class="relative w-full h-10 flex items-center">
+<div class="absolute w-full h-2 bg-surface-container-lowest rounded-full border border-outline-variant/20"></div>
+<div class="absolute left-0 w-[40%] h-2 bg-primary/40 rounded-full"></div>
+<div class="absolute left-[40%] w-8 h-8 rounded-full bg-surface-container-high neu-flat flex items-center justify-center cursor-pointer border border-primary/30">
+<div class="w-2 h-2 rounded-full bg-primary"></div>
+</div>
+<div class="absolute left-[80%] w-8 h-8 rounded-full bg-surface-container-high neu-flat flex items-center justify-center cursor-pointer border border-primary/30">
+<div class="w-2 h-2 rounded-full bg-primary"></div>
+</div>
+</div>
+<div class="flex justify-between text-label-caps text-on-surface-variant font-medium">
+<span>06:00 AM</span>
+<span>08:00 PM</span>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-md pt-lg">
+<div class="p-md rounded-2xl bg-surface-container-high border border-outline-variant/20 flex flex-col gap-xs items-center justify-center">
+<span class="material-symbols-outlined text-primary mb-1" data-icon="wb_sunny">wb_sunny</span>
+<span class="text-on-surface text-sm font-bold">Morning</span>
+</div>
+<div class="p-md rounded-2xl bg-surface-container-high border border-outline-variant/20 flex flex-col gap-xs items-center justify-center">
+<span class="material-symbols-outlined text-secondary mb-1" data-icon="nights_stay">nights_stay</span>
+<span class="text-on-surface text-sm font-bold">Evening</span>
+</div>
+</div>
+</div>
+<!-- Month View Grid -->
+<div class="px-gutter pt-lg hidden" id="filter-section-month">
+<div class="grid grid-cols-3 gap-sm">
+<div class="h-10 flex items-center justify-center rounded-lg bg-primary/10 border border-primary/20 text-primary font-bold">Oct</div>
+<div class="h-10 flex items-center justify-center rounded-lg bg-surface-container-high border border-outline-variant/10 text-on-surface-variant">Nov</div>
+<div class="h-10 flex items-center justify-center rounded-lg bg-surface-container-high border border-outline-variant/10 text-on-surface-variant">Dec</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- UI Interaction Script -->
+<script>
+        const sections = {
+            Day: document.getElementById('filter-section-day'),
+            Time: document.getElementById('filter-section-time'),
+            Month: document.getElementById('filter-section-month')
+        };
+
+        const radios = document.querySelectorAll('input[name="filter-type"]');
+
+        function updateView(value) {
+            Object.keys(sections).forEach(key => {
+                if(key === value) {
+                    sections[key].classList.remove('hidden');
+                    sections[key].classList.add('animate-in', 'fade-in', 'slide-in-from-bottom-2');
+                } else {
+                    sections[key].classList.add('hidden');
+                }
+            });
+        }
+
+        radios.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                updateView(e.target.value);
+            });
+        });
+
+        // Initialize view based on checked radio
+        const initialValue = document.querySelector('input[name="filter-type"]:checked').value;
+        updateView(initialValue);
+    </script>
+</body></html>
