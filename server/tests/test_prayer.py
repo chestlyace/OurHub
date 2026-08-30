@@ -55,8 +55,9 @@ async def test_list_and_toggle_prayer_point(client):
         f"/prayer/points/{created['id']}", json={"done": True}, headers=_auth(token)
     )
     assert patched.status_code == 200
-    assert patched.json()["done"] is True
-    assert patched.json()["done_at"] is not None
+    assert patched.json()["a_done"] is True
+    assert patched.json()["done"] is False  # b_done still unset
+    assert patched.json()["done_at"] is None  # only set when both partners done
 
 
 async def test_delete_prayer_point(client):
