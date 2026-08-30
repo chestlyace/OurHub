@@ -125,7 +125,7 @@ class ReadingTab extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => AddReadingPlanSheet(
-        onCreate: ({required title, required sourceType, required totalChapters,
+        onSubmit: ({required title, required sourceType, required totalChapters,
             required startDate, required endDate}) {
           ref.read(readingPlansProvider.notifier).create(
                 title: title,

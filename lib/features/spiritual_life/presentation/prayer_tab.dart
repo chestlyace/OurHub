@@ -176,6 +176,11 @@ class PrayerTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+                IconButton(
+                  icon: const Icon(Icons.more_horiz,
+                      color: NeuColors.onSurface, size: 22),
+                  onPressed: () => _showPointMenu(context, ref, p),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -199,6 +204,87 @@ class PrayerTab extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const AddPrayerPointSheet(),
+    );
+  }
+
+  void _editPoint(BuildContext context, PrayerPoint p) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AddPrayerPointSheet(initial: p),
+    );
+  }
+
+  void _showPointMenu(BuildContext context, WidgetRef ref, PrayerPoint p) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: NeuColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit_outlined,
+                    color: NeuColors.onSurface),
+                title: Text('Edit',
+                    style: AppTextStyles.bodyMd
+                        .copyWith(color: NeuColors.onSurface)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _editPoint(context, p);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline,
+                    color: Colors.redAccent),
+                title: Text('Delete',
+                    style: AppTextStyles.bodyMd
+                        .copyWith(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _confirmDeletePoint(context, ref, p);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeletePoint(BuildContext context, WidgetRef ref, PrayerPoint p) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: NeuColors.surfaceContainerHigh,
+        title: Text('Delete intention?',
+            style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface)),
+        content: Text(
+          'This will remove this prayer point for both of you.',
+          style: AppTextStyles.bodyMd
+              .copyWith(color: NeuColors.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Cancel',
+                style: TextStyle(color: NeuColors.onSurfaceVariant)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              ref.read(prayerPointsProvider.notifier).remove(p.id);
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
     );
   }
 

@@ -8,6 +8,7 @@ from auth.security import get_current_user
 from database import get_db
 from models import (
     ReadingPlanCreate,
+    ReadingPlanUpdate,
     ReadingPlanResponse,
     ReadingChapterResponse,
     ReadingRescheduleRequest,
@@ -177,6 +178,74 @@ async def get_plan(
     return {**resp.model_dump(), "chapters": chapters}
 
 
+@reading_router.patch("/plans/{plan_id}", response_model=ReadingPlanResponse)
+async def update_plan(
+    plan_id: int,
+    body: ReadingPlanUpdate,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    plan = await db.fetchrow(
+        f"SELECT {PLAN_COLUMNS} FROM reading_plans WHERE id = $1 AND couple_id = $2",
+        plan_id,
+        couple_id,
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    new_title = body.title if body.title is not None else plan["title"]
+    new_source = body.source_type if body.source_type is not None else plan["source_type"]
+    new_total = body.total_chapters if body.total_chapters is not None else plan["total_chapters"]
+    new_start = body.start_date if body.start_date is not None else plan["start_date"]
+    new_end = body.end_date if body.end_date is not None else plan["end_date"]
+    if new_end < new_start:
+        raise HTTPException(status_code=400, detail="end_date must be on or after start_date")
+
+    a_id, b_id = await _partner_ids(db, couple_id)
+    async with db.transaction():
+        updated = await db.fetchrow(
+            f"UPDATE reading_plans SET title=$1, source_type=$2, total_chapters=$3, "
+            f"start_date=$4, end_date=$5 WHERE id=$6 AND couple_id=$7 RETURNING {PLAN_COLUMNS}",
+            new_title,
+            new_source,
+            new_total,
+            new_start,
+            new_end,
+            plan_id,
+            couple_id,
+        )
+        old_chapters = {
+            c["chapter_number"]: c
+            for c in await db.fetch(
+                "SELECT chapter_number, a_done, b_done, confirmed_at, rescheduled_due_date "
+                "FROM reading_chapters WHERE plan_id = $1",
+                plan_id,
+            )
+        }
+        await db.execute("DELETE FROM reading_chapters WHERE plan_id = $1", plan_id)
+        for i, d in enumerate(_spread_due(new_start, new_end, new_total), start=1):
+            prev = old_chapters.get(i)
+            await db.execute(
+                "INSERT INTO reading_chapters (plan_id, chapter_number, due_date, a_user_id, b_user_id, "
+                "a_done, b_done, confirmed_at, rescheduled_due_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+                plan_id,
+                i,
+                d,
+                a_id,
+                b_id,
+                bool(prev["a_done"]) if prev else False,
+                bool(prev["b_done"]) if prev else False,
+                prev["confirmed_at"] if prev else None,
+                prev["rescheduled_due_date"] if prev else None,
+            )
+    done = await db.fetchval(
+        "SELECT COUNT(*) FROM reading_chapters WHERE plan_id = $1 AND a_done AND b_done",
+        plan_id,
+    )
+    return _row_to_plan(updated, done_chapters=done)
+
+
 @reading_router.delete("/plans/{plan_id}", status_code=204)
 async def delete_plan(
     plan_id: int,
@@ -302,10 +371,11 @@ async def reading_streak(
     partner_ids = [m["user_id"] for m in members]
 
     rows = await db.fetch(
-        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
-        "FROM reading_chapters "
-        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
-        "GROUP BY DATE(confirmed_at), a_user_id, b_user_id",
+        "SELECT DATE(rc.confirmed_at) as day, rc.a_user_id, rc.b_user_id "
+        "FROM reading_chapters rc "
+        "JOIN reading_plans p ON p.id = rc.plan_id "
+        "WHERE p.couple_id = $1 AND rc.a_done AND rc.b_done AND rc.confirmed_at IS NOT NULL "
+        "GROUP BY DATE(rc.confirmed_at), rc.a_user_id, rc.b_user_id",
         couple_id,
     )
 
@@ -385,10 +455,11 @@ async def reading_streak_calendar(
 
     # Fetch all confirmed chapters for this month
     rows = await db.fetch(
-        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
-        "FROM reading_chapters "
-        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
-        "AND DATE(confirmed_at) >= $2 AND DATE(confirmed_at) <= $3",
+        "SELECT DATE(rc.confirmed_at) as day, rc.a_user_id, rc.b_user_id "
+        "FROM reading_chapters rc "
+        "JOIN reading_plans p ON p.id = rc.plan_id "
+        "WHERE p.couple_id = $1 AND rc.a_done AND rc.b_done AND rc.confirmed_at IS NOT NULL "
+        "AND DATE(rc.confirmed_at) >= $2 AND DATE(rc.confirmed_at) <= $3",
         couple_id, first_day, last_day,
     )
 
@@ -403,10 +474,11 @@ async def reading_streak_calendar(
 
     # Also need full history for streak computation
     all_rows = await db.fetch(
-        "SELECT DATE(confirmed_at) as day, a_user_id, b_user_id "
-        "FROM reading_chapters "
-        "WHERE couple_id = $1 AND a_done AND b_done AND confirmed_at IS NOT NULL "
-        "GROUP BY DATE(confirmed_at), a_user_id, b_user_id",
+        "SELECT DATE(rc.confirmed_at) as day, rc.a_user_id, rc.b_user_id "
+        "FROM reading_chapters rc "
+        "JOIN reading_plans p ON p.id = rc.plan_id "
+        "WHERE p.couple_id = $1 AND rc.a_done AND rc.b_done AND rc.confirmed_at IS NOT NULL "
+        "GROUP BY DATE(rc.confirmed_at), rc.a_user_id, rc.b_user_id",
         couple_id,
     )
 

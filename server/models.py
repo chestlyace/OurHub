@@ -316,6 +316,14 @@ class ReadingPlanCreate(BaseModel):
     end_date: date
 
 
+class ReadingPlanUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    source_type: Literal["bible", "book"] | None = None
+    total_chapters: int | None = Field(None, ge=1, le=1500)
+    start_date: date | None = None
+    end_date: date | None = None
+
+
 class ReadingPlanResponse(BaseModel):
     id: int
     couple_id: int

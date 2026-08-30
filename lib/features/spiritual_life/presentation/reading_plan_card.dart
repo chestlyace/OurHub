@@ -7,6 +7,7 @@ import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/reading_plan.dart';
+import 'add_reading_plan_sheet.dart';
 
 class ReadingPlanCard extends ConsumerStatefulWidget {
   const ReadingPlanCard({super.key, required this.plan});
@@ -29,6 +30,100 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _editPlan() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AddReadingPlanSheet(
+        initial: widget.plan,
+        onSubmit: ({required title, required sourceType, required totalChapters,
+            required startDate, required endDate}) {
+          ref.read(readingPlansProvider.notifier).update(
+                widget.plan.id,
+                title: title,
+                sourceType: sourceType,
+                totalChapters: totalChapters,
+                startDate: startDate,
+                endDate: endDate,
+              );
+        },
+      ),
+    );
+  }
+
+  void _showPlanMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: NeuColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit_outlined,
+                    color: NeuColors.onSurface),
+                title: Text('Edit plan',
+                    style: AppTextStyles.bodyMd
+                        .copyWith(color: NeuColors.onSurface)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _editPlan();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline,
+                    color: Colors.redAccent),
+                title: Text('Delete plan',
+                    style: AppTextStyles.bodyMd
+                        .copyWith(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _confirmDeletePlan();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeletePlan() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: NeuColors.surfaceContainerHigh,
+        title: Text('Delete plan?',
+            style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface)),
+        content: Text(
+          'This will remove the reading plan and its chapters for both of you.',
+          style: AppTextStyles.bodyMd
+              .copyWith(color: NeuColors.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Cancel',
+                style: TextStyle(color: NeuColors.onSurfaceVariant)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              ref.read(readingPlansProvider.notifier).remove(widget.plan.id);
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -54,7 +149,12 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                 Text('${plan.doneChapters}/${plan.totalChapters}',
                     style: AppTextStyles.labelCaps
                         .copyWith(color: NeuColors.onSurfaceVariant)),
-                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.more_horiz,
+                      color: NeuColors.onSurface, size: 22),
+                  onPressed: _showPlanMenu,
+                ),
+                const SizedBox(width: 4),
                 NeuToggle(
                   value: plan.reminderEnabled,
                   onChanged: (val) => ref

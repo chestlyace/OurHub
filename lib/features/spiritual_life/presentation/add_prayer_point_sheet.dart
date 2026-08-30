@@ -4,9 +4,11 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import '../data/spiritual_life_providers.dart';
+import '../domain/prayer_point.dart';
 
 class AddPrayerPointSheet extends ConsumerStatefulWidget {
-  const AddPrayerPointSheet({super.key});
+  const AddPrayerPointSheet({super.key, this.initial});
+  final PrayerPoint? initial;
 
   @override
   ConsumerState<AddPrayerPointSheet> createState() =>
@@ -14,16 +16,21 @@ class AddPrayerPointSheet extends ConsumerStatefulWidget {
 }
 
 class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial?.title);
+  late final _noteController = TextEditingController(text: widget.initial?.note);
+
+  bool get _isEditing => widget.initial != null;
 
   @override
   void dispose() {
     _controller.dispose();
+    _noteController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final canSave = _controller.text.trim().isNotEmpty;
     final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
@@ -33,13 +40,14 @@ class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Add Intention',
+            Text(_isEditing ? 'Edit Intention' : 'Add Intention',
                 style:
                     AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
             const SizedBox(height: 20),
             TextField(
               controller: _controller,
               autofocus: true,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: 'What to pray for?',
                 hintStyle: AppTextStyles.bodyMd.copyWith(
@@ -48,28 +56,46 @@ class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
               ),
               style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
             ),
+            if (_isEditing) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _noteController,
+                decoration: InputDecoration(
+                  hintText: 'Notes (optional)',
+                  hintStyle: AppTextStyles.bodyMd.copyWith(
+                    color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
+                  ),
+                ),
+                style:
+                    AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
+              ),
+            ],
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: NeuButton(
-                onTap: () {
-                  final text = _controller.text.trim();
-                  if (text.isNotEmpty) {
+            NeuButton(
+              expanded: true,
+              circle: false,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              onTap: () {
+                final text = _controller.text.trim();
+                if (text.isNotEmpty) {
+                  if (_isEditing) {
+                    ref.read(prayerPointsProvider.notifier).update(
+                          widget.initial!.id,
+                          title: text,
+                          note: _noteController.text,
+                        );
+                  } else {
                     ref.read(prayerPointsProvider.notifier).add(text);
                   }
-                  Navigator.pop(context);
-                },
-                color: _controller.text.trim().isEmpty
-                    ? NeuColors.surfaceContainerHigh
-                    : NeuColors.primary,
-                child: Text(
-                  'Add',
-                  style: AppTextStyles.bodyMd.copyWith(
-                    color: _controller.text.trim().isEmpty
-                        ? NeuColors.onSurfaceVariant
-                        : NeuColors.onPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                }
+                Navigator.pop(context);
+              },
+              color: canSave ? NeuColors.primary : NeuColors.surfaceContainerHigh,
+              child: Text(
+                _isEditing ? 'Save' : 'Add',
+                style: AppTextStyles.bodyMd.copyWith(
+                  color: canSave ? NeuColors.onPrimary : NeuColors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

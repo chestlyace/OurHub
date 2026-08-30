@@ -84,31 +84,30 @@ class _AddPrayerScheduleSheetState
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: NeuButton(
-                circle: false,
-                onTap: () {
-                  final timeStr =
-                      '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
-                  ref.read(prayerSchedulesProvider.notifier).create(
-                        title: _titleCtl.text.trim(),
-                        weekdays: _weekdays,
-                        time: timeStr,
-                      );
-                  Navigator.pop(context);
-                },
-                color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
-                    ? NeuColors.surfaceContainerHigh
-                    : NeuColors.primary,
-                child: Text(
-                  'Create Schedule',
-                  style: AppTextStyles.bodyMd.copyWith(
-                    color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
-                        ? NeuColors.onSurfaceVariant
-                        : NeuColors.onPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+            NeuButton(
+              expanded: true,
+              circle: false,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              onTap: () {
+                final timeStr =
+                    '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
+                ref.read(prayerSchedulesProvider.notifier).create(
+                      title: _titleCtl.text.trim(),
+                      weekdays: _weekdays,
+                      time: timeStr,
+                    );
+                Navigator.pop(context);
+              },
+              color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
+                  ? NeuColors.surfaceContainerHigh
+                  : NeuColors.primary,
+              child: Text(
+                'Create Schedule',
+                style: AppTextStyles.bodyMd.copyWith(
+                  color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
+                      ? NeuColors.onSurfaceVariant
+                      : NeuColors.onPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

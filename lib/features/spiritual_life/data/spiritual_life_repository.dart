@@ -118,6 +118,28 @@ class SpiritualLifeRepository {
     return ReadingPlan.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
+  Future<ReadingPlan> updatePlan(
+    int planId, {
+    required String title,
+    required String sourceType,
+    required int totalChapters,
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    final resp = await _dio.patch('/reading/plans/$planId', data: {
+      'title': title,
+      'source_type': sourceType,
+      'total_chapters': totalChapters,
+      'start_date': _date(startDate),
+      'end_date': _date(endDate),
+    });
+    return ReadingPlan.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  }
+
+  Future<void> deletePlan(int planId) async {
+    await _dio.delete('/reading/plans/$planId');
+  }
+
   Future<({ReadingPlan plan, List<ReadingChapter> chapters})> getPlan(
       int planId) async {
     final resp = await _dio.get('/reading/plans/$planId');

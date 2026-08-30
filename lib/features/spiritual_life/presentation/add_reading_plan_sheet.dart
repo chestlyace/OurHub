@@ -3,27 +3,32 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import '../domain/reading_plan.dart';
 
 class AddReadingPlanSheet extends StatefulWidget {
-  const AddReadingPlanSheet({super.key, required this.onCreate});
+  const AddReadingPlanSheet({super.key, required this.onSubmit, this.initial});
+  final ReadingPlan? initial;
   final void Function({
     required String title,
     required String sourceType,
     required int totalChapters,
     required DateTime startDate,
     required DateTime endDate,
-  }) onCreate;
+  }) onSubmit;
 
   @override
   State<AddReadingPlanSheet> createState() => _AddReadingPlanSheetState();
 }
 
 class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
-  final _titleCtl = TextEditingController();
-  final _chaptersCtl = TextEditingController();
-  String _sourceType = 'bible';
-  DateTime _startDate = DateTime.now();
-  DateTime? _endDate;
+  late final _titleCtl = TextEditingController(text: widget.initial?.title);
+  late final _chaptersCtl =
+      TextEditingController(text: widget.initial?.totalChapters.toString());
+  late String _sourceType = widget.initial?.sourceType ?? 'bible';
+  late DateTime _startDate = widget.initial?.startDate ?? DateTime.now();
+  late DateTime? _endDate = widget.initial?.endDate;
+
+  bool get _isEditing => widget.initial != null;
 
   @override
   void dispose() {
@@ -49,7 +54,7 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('New Reading Plan',
+            Text(_isEditing ? 'Edit Reading Plan' : 'New Reading Plan',
                 style:
                     AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
             const SizedBox(height: 20),
@@ -140,33 +145,32 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
               ),
             ],
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: NeuButton(
-                circle: false,
-                onTap: () {
-                  if (!canCreate) return;
-                  widget.onCreate(
-                    title: _titleCtl.text.trim(),
-                    sourceType: _sourceType,
-                    totalChapters: chapters,
-                    startDate: _startDate,
-                    endDate: _endDate ??
-                        _startDate.add(Duration(days: chapters - 1)),
-                  );
-                  Navigator.pop(context);
-                },
-                color: canCreate
-                    ? NeuColors.primary
-                    : NeuColors.surfaceContainerHigh,
-                child: Text(
-                  'Create',
-                  style: AppTextStyles.bodyMd.copyWith(
-                    color: canCreate
-                        ? NeuColors.onPrimary
-                        : NeuColors.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
+            NeuButton(
+              expanded: true,
+              circle: false,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              onTap: () {
+                if (!canCreate) return;
+                widget.onSubmit(
+                  title: _titleCtl.text.trim(),
+                  sourceType: _sourceType,
+                  totalChapters: chapters,
+                  startDate: _startDate,
+                  endDate: _endDate ??
+                      _startDate.add(Duration(days: chapters - 1)),
+                );
+                Navigator.pop(context);
+              },
+              color: canCreate
+                  ? NeuColors.primary
+                  : NeuColors.surfaceContainerHigh,
+              child: Text(
+                _isEditing ? 'Save Changes' : 'Create',
+                style: AppTextStyles.bodyMd.copyWith(
+                  color: canCreate
+                      ? NeuColors.onPrimary
+                      : NeuColors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

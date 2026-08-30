@@ -68,6 +68,17 @@ class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> 
     }
   }
 
+  Future<void> update(int id, {required String title, String? note}) async {
+    try {
+      final updated = await _repo.updatePoint(
+        id,
+        PrayerPointUpdate(title: title, note: note ?? ''),
+      );
+      state = state.whenData((list) =>
+          list.map((e) => e.id == id ? updated : e).toList());
+    } catch (_) {}
+  }
+
   Future<void> remove(int id) async {
     state = state.whenData((list) => list.where((e) => e.id != id).toList());
     try {
@@ -182,6 +193,35 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
         endDate: endDate,
       );
       await load();
+    } catch (_) {}
+  }
+
+  Future<void> update(
+    int planId, {
+    required String title,
+    required String sourceType,
+    required int totalChapters,
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    try {
+      await _repo.updatePlan(
+        planId,
+        title: title,
+        sourceType: sourceType,
+        totalChapters: totalChapters,
+        startDate: startDate,
+        endDate: endDate,
+      );
+      await load();
+    } catch (_) {}
+  }
+
+  Future<void> remove(int planId) async {
+    state = state.whenData((list) => list.where((p) => p.id != planId).toList());
+    try {
+      await _repo.deletePlan(planId);
+      await _reminders.cancelForReadingPlan(planId);
     } catch (_) {}
   }
 
