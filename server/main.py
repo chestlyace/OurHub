@@ -4,8 +4,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from auth.router import auth_router
+from calendars.router import calendar_router
 from couples.router import couples_router
+from goals.router import goals_router
 from journal.router import journal_router, ws_journal
+from prayer.router import prayer_router
+from reading.router import reading_router
 from database import init_pool, close_pool
 from db.migrate import run_migrations
 
@@ -30,5 +34,9 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(couples_router)
+app.include_router(calendar_router)
+app.include_router(goals_router)
 app.include_router(journal_router)
+app.include_router(prayer_router)
+app.include_router(reading_router)
 app.websocket("/ws/journal")(ws_journal)
