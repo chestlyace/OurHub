@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone, date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from websockets.exceptions import ConnectionClosed
 import asyncpg
 
 from auth.security import decode_token, get_current_user
@@ -417,7 +418,7 @@ async def ws_journal(websocket: WebSocket, token: str = Query(...)):
         try:
             while True:
                 await websocket.receive_text()
-        except WebSocketDisconnect:
+        except (WebSocketDisconnect, ConnectionClosed):
             pass
         finally:
             await listener_conn.remove_listener("journal_entry", _on_notify)

@@ -7,8 +7,6 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/neu_well.dart';
-import '../../../shared/widgets/streak_badge.dart';
-import '../../journal/data/journal_providers.dart';
 import '../data/goals_providers.dart';
 import '../domain/goal.dart';
 
@@ -31,7 +29,6 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
     final filter = ref.watch(goalsFilterProvider);
     final goalsAsync = ref.watch(goalsProvider);
     final goals = ref.watch(filteredGoalsProvider);
-    final streak = ref.watch(journalStreakProvider).valueOrNull;
     final partnerName = ref.watch(currentPartnerProvider)?.name;
 
     return Scaffold(
@@ -48,7 +45,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 60),
+                        SizedBox(height: MediaQuery.of(context).padding.top + 12),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Row(
@@ -60,7 +57,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                                   width: 24,
                                   height: 24,
                                   child: Icon(
-                                    Icons.person,
+                                    Icons.military_tech,
                                     color: NeuColors.onSurfaceVariant,
                                     size: 20,
                                   ),
@@ -68,18 +65,15 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                'Twofold',
+                                'OurGoals',
                                 style: AppTextStyles.display.copyWith(
                                   color: NeuColors.onSurface,
                                 ),
                               ),
-                              const Spacer(),
-                              if (streak != null && streak.currentStreak > 0)
-                                StreakBadge(count: streak.currentStreak),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: NeuWell(

@@ -23,7 +23,7 @@ class _SpiritualLifeScreenState extends State<SpiritualLifeScreen> {
         children: [
           Column(
             children: [
-              const SizedBox(height: 60),
+              SizedBox(height: MediaQuery.of(context).padding.top + 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
@@ -43,7 +43,7 @@ class _SpiritualLifeScreenState extends State<SpiritualLifeScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'Spiritual Life',
+                      'OurSpiritual',
                       style: AppTextStyles.display.copyWith(
                         color: NeuColors.onSurface,
                       ),
@@ -51,7 +51,7 @@ class _SpiritualLifeScreenState extends State<SpiritualLifeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: NeuWell(

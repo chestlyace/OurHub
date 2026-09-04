@@ -30,9 +30,7 @@ class ReadingTab extends ConsumerWidget {
               streakAsync.when(
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
-                data: (streak) {
-                  if (streak.currentStreak == 0) return const SizedBox.shrink();
-                  return GestureDetector(
+                data: (streak) => GestureDetector(
                     onTap: () async {
                       final repo = ref.read(spiritualLifeRepositoryProvider);
                       final calendar = await repo.getReadingStreakCalendar();
@@ -63,8 +61,7 @@ class ReadingTab extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  );
-                },
+                  ),
               ),
               const Spacer(),
               GestureDetector(

@@ -233,7 +233,7 @@ class JournalFeedScreen extends ConsumerWidget {
               height: 24,
               decoration: const BoxDecoration(shape: BoxShape.circle),
               child: const Icon(
-                Icons.person,
+                Icons.auto_stories,
                 color: NeuColors.onSurfaceVariant,
                 size: 20,
               ),
@@ -241,7 +241,7 @@ class JournalFeedScreen extends ConsumerWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            'Twofold',
+            'OurJournal',
             style:
                 AppTextStyles.display.copyWith(color: NeuColors.onSurface),
           ),
@@ -249,9 +249,7 @@ class JournalFeedScreen extends ConsumerWidget {
           streakAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
-            data: (streak) {
-              if (streak.currentStreak == 0) return const SizedBox.shrink();
-              return GestureDetector(
+            data: (streak) => GestureDetector(
                 onTap: () {
                   showModalBottomSheet(
                     context: context,
@@ -283,8 +281,7 @@ class JournalFeedScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-              );
-            },
+              ),
           ),
           NeuButton(
             onTap: () {

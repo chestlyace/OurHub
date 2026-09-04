@@ -6,9 +6,7 @@ import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/neu_toggle.dart';
 import '../../../shared/widgets/neu_well.dart';
-import '../../../shared/widgets/streak_badge.dart';
 import '../../../core/providers/couple_provider.dart';
-import '../../journal/data/journal_providers.dart';
 import '../data/calendar_providers.dart';
 import '../data/calendar_repository.dart';
 import '../domain/calendar_event.dart';
@@ -34,7 +32,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final weekView = ref.watch(weekViewModeProvider);
     final selectedDay = ref.watch(selectedDayProvider);
     final eventsAsync = ref.watch(calendarEventsProvider);
-    final streak = ref.watch(journalStreakProvider).valueOrNull;
+    final topInset = MediaQuery.of(context).padding.top + 12;
 
     return Scaffold(
       backgroundColor: NeuColors.background,
@@ -42,9 +40,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         children: [
           LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
-              padding: const EdgeInsets.only(top: 100, bottom: 120),
+              padding: EdgeInsets.only(top: topInset, bottom: 120),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 220),
+                constraints:
+                    BoxConstraints(minHeight: constraints.maxHeight - topInset - 120),
                 child: IntrinsicHeight(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,7 +59,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 width: 24,
                                 height: 24,
                                 child: Icon(
-                                  Icons.person,
+                                  Icons.calendar_today,
                                   color: NeuColors.onSurfaceVariant,
                                   size: 20,
                                 ),
@@ -68,18 +67,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              'Twofold',
+                              'OurCalendar',
                               style: AppTextStyles.display.copyWith(
                                 color: NeuColors.onSurface,
                               ),
                             ),
-                            const Spacer(),
-                            if (streak != null && streak.currentStreak > 0)
-                              StreakBadge(count: streak.currentStreak),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Row(

@@ -7,7 +7,6 @@ import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
-import 'package:ourhub/shared/widgets/streak_badge.dart';
 
 import '../../../core/providers/couple_provider.dart';
 import '../../auth/domain/models.dart';
@@ -91,21 +90,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             right: 0,
             child: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                 child: Row(
                   children: [
                     NeuCard(
-                      borderRadius: 12,
+                      borderRadius: 9999,
                       padding: const EdgeInsets.all(8),
-                      child: const Icon(Icons.person, color: NeuColors.onSurfaceVariant, size: 24),
+                      child: const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Icon(
+                          Icons.settings,
+                          color: NeuColors.onSurfaceVariant,
+                          size: 20,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'Twofold',
+                      'OurSettings',
                       style: AppTextStyles.display.copyWith(color: NeuColors.onSurface),
                     ),
-                    const Spacer(),
-                    const StreakBadge(count: 7),
                   ],
                 ),
               ),

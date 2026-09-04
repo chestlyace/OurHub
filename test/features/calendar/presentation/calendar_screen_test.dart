@@ -10,8 +10,6 @@ import 'package:ourhub/core/services/reminder_service.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
 import 'package:ourhub/features/calendar/presentation/calendar_screen.dart';
 import 'package:ourhub/features/goals/domain/goal.dart';
-import 'package:ourhub/features/journal/data/journal_providers.dart';
-import 'package:ourhub/features/journal/domain/journal_entry.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
@@ -117,10 +115,6 @@ void main() {
           if (displayedMonth != null)
             displayedMonthProvider.overrideWith((ref) => displayedMonth),
           reminderServiceProvider.overrideWith((ref) => _NoopReminders()),
-          journalStreakProvider
-              .overrideWith((ref) => Future<JournalStreak>.value(
-                    const JournalStreak(currentStreak: 0, longestStreak: 0),
-                  )),
           coupleWithUserProvider.overrideWith((ref) async => CoupleWithUser(
                 couple: Couple(
                 id: 1,
