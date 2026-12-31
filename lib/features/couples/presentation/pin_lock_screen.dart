@@ -8,6 +8,7 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
+import 'package:ourhub/routing/app_lock.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -53,7 +54,13 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     if (!mounted) return;
 
     if (pinHash == couple.pinHash) {
-      context.go('/home');
+      final returnTo = ref.read(appLockProvider).unlock();
+      final router = GoRouter.of(context);
+      router.go('/home');
+      if (returnTo != null) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => router.push(returnTo));
+      }
     } else {
       setState(() {
         _error = 'Incorrect PIN';

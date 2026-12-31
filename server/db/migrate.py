@@ -185,6 +185,23 @@ CREATE TABLE IF NOT EXISTS reading_chapters (
 );
 CREATE INDEX IF NOT EXISTS idx_reading_chapters_plan
     ON reading_chapters(plan_id, chapter_number);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint   TEXT NOT NULL UNIQUE,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    timezone   TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS push_deliveries (
+    subscription_id BIGINT NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+    tag             TEXT NOT NULL,
+    fire_at         TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (subscription_id, tag, fire_at)
+);
 """
 
 # -- prayer_points: per-partner confirmation columns --

@@ -4,6 +4,7 @@ import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_weekday_selector.dart';
+import '../../../core/services/push_reminders.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/prayer_schedule.dart';
 import 'occurrence_row.dart';
@@ -57,13 +58,15 @@ class _PrayerScheduleCardState extends ConsumerState<PrayerScheduleCard> {
               Text(widget.schedule.time,
                   style: AppTextStyles.bodyMd
                       .copyWith(color: NeuColors.onSurfaceVariant)),
-              const SizedBox(width: 8),
-              NeuToggle(
-                value: widget.schedule.reminderEnabled,
-                onChanged: (val) => ref
-                    .read(prayerSchedulesProvider.notifier)
-                    .setReminder(widget.schedule, val),
-              ),
+              if (ref.watch(remindersAvailableProvider)) ...[
+                const SizedBox(width: 8),
+                NeuToggle(
+                  value: widget.schedule.reminderEnabled,
+                  onChanged: (val) => ref
+                      .read(prayerSchedulesProvider.notifier)
+                      .setReminder(widget.schedule, val),
+                ),
+              ],
             ]),
             const SizedBox(height: 8),
             NeuWeekdaySelector(

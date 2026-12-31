@@ -76,8 +76,14 @@ class PrayerTab extends ConsumerWidget {
           const SizedBox(height: 28),
           Row(
             children: [
-              Text('Prayer Schedules',
-                  style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text('Prayer Schedules',
+                      style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
+                ),
+              ),
               const SizedBox(width: 8),
               streakAsync.when(
                 loading: () => const SizedBox.shrink(),
@@ -96,7 +102,7 @@ class PrayerTab extends ConsumerWidget {
                     child: StreakBadge(count: streak.currentStreak),
                   ),
               ),
-              const Spacer(),
+              const SizedBox(width: 12),
               GestureDetector(
                 onTap: () => _addSchedule(context, ref),
                 child: Row(children: [

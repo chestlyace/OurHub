@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client_provider.dart';
 import '../domain/journal_entry.dart';
+import '../domain/voice_recording.dart';
 
 class JournalRepository {
   JournalRepository(this._dio);
@@ -91,7 +92,7 @@ class JournalRepository {
         resourceType: CloudinaryResourceType.Video,
       ),
     );
-    return response.secureUrl;
+    return playableVoiceUrl(response.secureUrl);
   }
 
   Future<StreakCalendar> getStreakCalendar({int? month, int? year}) async {

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ourhub/features/calendar/domain/calendar_event.dart';
 import 'package:ourhub/features/goals/domain/goal.dart';
 import 'package:ourhub/core/services/reminder_service.dart';
 
@@ -72,5 +73,20 @@ void main() {
       );
       expect(next, DateTime(2026, 2, 28, 9, 0));
     });
+  });
+
+  test('does nothing where the platform cannot schedule notifications',
+      () async {
+    final service = LocalReminderService(supported: false);
+    await service.init();
+    await service.scheduleForEvent(CalendarEvent(
+      id: 1,
+      coupleId: 1,
+      createdBy: 1,
+      title: 'Dinner',
+      startAt: DateTime.now().add(const Duration(days: 2)),
+      reminderLeadMinutes: 60,
+    ));
+    await service.cancelForEvent(1);
   });
 }

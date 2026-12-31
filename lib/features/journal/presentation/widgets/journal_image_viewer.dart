@@ -127,30 +127,31 @@ class _JournalImageViewerState extends ConsumerState<JournalImageViewer> {
                   ),
                 ),
                 const Spacer(),
-                GestureDetector(
-                  onTap: isDownloading ? null : () => _downloadImage(currentUrl),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: Colors.black45,
-                      shape: BoxShape.circle,
-                    ),
-                    child: isDownloading
-                        ? const Padding(
-                            padding: EdgeInsets.all(10),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
+                if (ref.watch(mediaCacheServiceProvider).hasFileSystem)
+                  GestureDetector(
+                    onTap: isDownloading ? null : () => _downloadImage(currentUrl),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: Colors.black45,
+                        shape: BoxShape.circle,
+                      ),
+                      child: isDownloading
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.file_download_rounded,
                               color: Colors.white,
+                              size: 22,
                             ),
-                          )
-                        : const Icon(
-                            Icons.file_download_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
+                    ),
                   ),
-                ),
                 if (widget.imageUrls.length > 1) ...[
                   const SizedBox(width: 12),
                   Container(

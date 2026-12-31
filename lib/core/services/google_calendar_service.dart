@@ -1,14 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/calendar/v3.dart' as gcal;
 
 import '../../features/calendar/domain/calendar_event.dart';
+import '../config/app_config.dart';
 
 /// One-way export of OurHub events into the user's primary Google Calendar.
 /// Deliberately no two-way sync: we only insert and remember the remote id.
 class GoogleCalendarService {
-  final GoogleSignIn _signIn = GoogleSignIn(
+  /// Browsers need their own OAuth client ID; phones read theirs from the
+  /// platform project.
+  bool get available => !kIsWeb || AppConfig.googleWebClientId.isNotEmpty;
+
+  late final GoogleSignIn _signIn = GoogleSignIn(
+    clientId: kIsWeb ? AppConfig.googleWebClientId : null,
     scopes: [gcal.CalendarApi.calendarEventsScope],
   );
 

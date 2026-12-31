@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/services/push_reminders.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
@@ -206,8 +207,10 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
                   ],
                 ),
                 const SizedBox(height: 32),
-                _buildRemindersSection(goal),
-                const SizedBox(height: 32),
+                if (ref.watch(remindersAvailableProvider)) ...[
+                  _buildRemindersSection(goal),
+                  const SizedBox(height: 32),
+                ],
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(

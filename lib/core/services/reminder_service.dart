@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -43,7 +44,11 @@ int _daysInMonth(int year, int month) {
 }
 
 class LocalReminderService {
-  LocalReminderService();
+  LocalReminderService({this.supported = !kIsWeb});
+
+  /// False in browsers, which cannot schedule notifications. Every call is
+  /// then a no-op, and the UI hides its reminder controls.
+  final bool supported;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
@@ -58,7 +63,7 @@ class LocalReminderService {
   int _eventNotificationId(int eventId) => 1000000 + eventId;
 
   Future<void> init() async {
-    if (_initialized) return;
+    if (!supported || _initialized) return;
 
     tzdata.initializeTimeZones();
     try {
@@ -94,6 +99,7 @@ class LocalReminderService {
   /// (Re)schedules the repeating notification for [goal]. No-op when the goal
   /// has no reminder configured.
   Future<void> scheduleForGoal(Goal goal) async {
+    if (!supported) return;
     await cancelForGoal(goal.id);
     if (!goal.hasReminder) return;
 
@@ -131,12 +137,14 @@ class LocalReminderService {
   }
 
   Future<void> cancelForGoal(int goalId) async {
+    if (!supported) return;
     await _plugin.cancel(id: goalId);
   }
 
   /// Schedules the one-shot reminder for [event] (start minus lead time).
   /// No-op when the event has no reminder or the fire time already passed.
   Future<void> scheduleForEvent(CalendarEvent event) async {
+    if (!supported) return;
     await cancelForEvent(event.id);
     final fireAtLocal = event.reminderFireAt?.toLocal();
     if (fireAtLocal == null) return;
@@ -167,6 +175,7 @@ class LocalReminderService {
   }
 
   Future<void> cancelForEvent(int eventId) async {
+    if (!supported) return;
     await _plugin.cancel(id: _eventNotificationId(eventId));
   }
 
@@ -181,6 +190,7 @@ class LocalReminderService {
   static const _readingChannelName = 'Reading reminders';
 
   Future<void> scheduleForPrayerSchedule(PrayerSchedule schedule) async {
+    if (!supported) return;
     await cancelForPrayerSchedule(schedule.id);
     for (final wd in schedule.weekdays) {
       final localNext = _nextWeekdayAt(wd, schedule.time, DateTime.now());
@@ -205,6 +215,7 @@ class LocalReminderService {
   }
 
   Future<void> cancelForPrayerSchedule(int scheduleId) async {
+    if (!supported) return;
     // Weekdays 0..6 each have their own id.
     for (var wd = 0; wd < 7; wd++) {
       await _plugin.cancel(id: _prayerNotificationId(scheduleId) + wd);
@@ -212,6 +223,7 @@ class LocalReminderService {
   }
 
   Future<void> scheduleForReadingPlan(ReadingPlan plan) async {
+    if (!supported) return;
     await cancelForReadingPlan(plan.id);
     final start = plan.startDate;
     final end = plan.endDate;
@@ -239,6 +251,7 @@ class LocalReminderService {
   }
 
   Future<void> cancelForReadingPlan(int planId) async {
+    if (!supported) return;
     // Reading ids use a subset; cancel a safe range of days.
     for (var d = 0; d < 32; d++) {
       await _plugin.cancel(id: _readingNotificationId(planId) + d);

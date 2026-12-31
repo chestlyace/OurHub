@@ -9,6 +9,7 @@ import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 
 import '../../../core/providers/couple_provider.dart';
+import '../../../core/services/push_reminders.dart';
 import '../../auth/domain/models.dart';
 import '../../auth/data/couple_repository.dart';
 import '../../auth/presentation/pairing_actions_card.dart';
@@ -657,7 +658,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Future<void> _setPushReminders(bool on) async {
+    final notifier = ref.read(pushRemindersProvider.notifier);
+    try {
+      await (on ? notifier.enable() : notifier.disable());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not change notifications. Try again.')),
+      );
+    }
+  }
+
   Widget _buildNotificationsSection() {
+    final push = ref.watch(pushRemindersProvider);
     return NeuCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(24),
@@ -669,6 +683,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
           ),
           const SizedBox(height: 20),
+          if (push != PushStatus.hidden) ...[
+            _buildToggleItem(
+              'Notifications on this device',
+              switch (push) {
+                PushStatus.unsupported =>
+                  "This browser can't show them. On iPhone, add Twofold to your Home Screen first.",
+                PushStatus.blocked => 'Blocked. Allow them in your browser settings.',
+                _ => 'Reminders for goals, events, prayer and reading',
+              },
+              push == PushStatus.on,
+              push == PushStatus.off || push == PushStatus.on ? _setPushReminders : null,
+            ),
+            Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
+          ],
           _buildToggleItem('Goal Updates', 'When progress is made', _goalUpdates, (v) => setState(() => _goalUpdates = v)),
           Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
           _buildToggleItem('Journal Entries', 'New shared reflections', _journalEntries, (v) => setState(() => _journalEntries = v)),
@@ -679,7 +707,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildToggleItem(String title, String subtitle, bool value, ValueChanged<bool> onChanged) {
+  Widget _buildToggleItem(String title, String subtitle, bool value, ValueChanged<bool>? onChanged) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -694,7 +722,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          NeuToggle(value: value, onChanged: onChanged),
+          if (onChanged != null) NeuToggle(value: value, onChanged: onChanged),
         ],
       ),
     );
