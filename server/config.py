@@ -10,7 +10,14 @@ class Settings(BaseSettings):
     cloudinary_api_secret: str = ""
     cloudinary_cloud_name: str = ""
     cloudinary_upload_preset: str = ""
+    # Web push reminders are off until both are set.
+    vapid_private_key: str = ""
+    vapid_subject: str = ""  # "mailto:..." or "https://...", for push services to reach you
     model_config = SettingsConfigDict(env_file=".env")
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_private_key and self.vapid_subject)
 
 
 settings = Settings()

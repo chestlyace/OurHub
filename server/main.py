@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -9,7 +10,10 @@ from couples.router import couples_router
 from goals.router import goals_router
 from journal.router import journal_router, ws_journal
 from prayer.router import prayer_router
+from push.reminders import run_reminders
+from push.router import push_router
 from reading.router import reading_router
+from config import settings
 from database import init_pool, close_pool
 from db.migrate import run_migrations
 
@@ -18,7 +22,10 @@ from db.migrate import run_migrations
 async def lifespan(app: FastAPI):
     pool = await init_pool()
     await run_migrations(pool)
+    reminders = asyncio.create_task(run_reminders(pool)) if settings.push_enabled else None
     yield
+    if reminders:
+        reminders.cancel()
     await close_pool()
 
 
@@ -38,5 +45,6 @@ app.include_router(calendar_router)
 app.include_router(goals_router)
 app.include_router(journal_router)
 app.include_router(prayer_router)
+app.include_router(push_router)
 app.include_router(reading_router)
 app.websocket("/ws/journal")(ws_journal)

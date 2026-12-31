@@ -1,6 +1,8 @@
 from datetime import date, datetime, time
 from typing import List, Optional
 from typing import Literal
+from urllib.parse import urlsplit
+from zoneinfo import available_timezones
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -363,3 +365,43 @@ class ReadingNoteUpdate(BaseModel):
 
 class ReadingRescheduleRequest(BaseModel):
     to: date  # "YYYY-MM-DD"
+
+
+# ---- Push notifications ----
+# The server posts to the endpoint a browser supplies, so only real push
+# services are accepted.
+_PUSH_HOSTS = ("fcm.googleapis.com", "jmt17.google.com")  # Chrome uses either
+_PUSH_HOST_SUFFIXES = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+class PushKeyResponse(BaseModel):
+    public_key: str | None
+
+
+class PushSubscriptionCreate(BaseModel):
+    endpoint: str = Field(max_length=2000)
+    p256dh: str = Field(min_length=1, max_length=200)
+    auth: str = Field(min_length=1, max_length=100)
+    timezone: str = Field(max_length=100)
+
+    @field_validator("endpoint")
+    @classmethod
+    def _known_push_service(cls, v: str) -> str:
+        url = urlsplit(v)
+        host = url.netloc
+        if url.scheme != "https" or not (
+            host in _PUSH_HOSTS or host.endswith(_PUSH_HOST_SUFFIXES)
+        ):
+            raise ValueError("endpoint is not a known push service")
+        return v
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, v: str) -> str:
+        if v not in available_timezones():
+            raise ValueError("unknown timezone")
+        return v
+
+
+class PushSubscriptionDelete(BaseModel):
+    endpoint: str

@@ -53,6 +53,8 @@ async def db() -> AsyncGenerator[asyncpg.Connection, None]:
 @pytest_asyncio.fixture(autouse=True)
 async def clean_tables(db: asyncpg.Connection):
     yield
+    await db.execute("DELETE FROM push_deliveries")
+    await db.execute("DELETE FROM push_subscriptions")
     await db.execute("DELETE FROM reading_chapters")
     await db.execute("DELETE FROM reading_plans")
     await db.execute("DELETE FROM prayer_confirmations")
