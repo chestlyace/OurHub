@@ -13,10 +13,15 @@ import '../features/goals/presentation/goal_details_screen.dart';
 import '../features/goals/presentation/goal_form_screen.dart';
 import '../features/prayer/presentation/reflections_plans_screen.dart';
 import '../app.dart';
+import 'app_lock.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Lets the browser's address bar and back button follow pushed screens.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
+  final lock = ref.watch(appLockProvider);
   return GoRouter(
     initialLocation: '/',
+    redirect: (context, state) => lock.redirect(state.uri),
     routes: [
       GoRoute(
         path: '/',
