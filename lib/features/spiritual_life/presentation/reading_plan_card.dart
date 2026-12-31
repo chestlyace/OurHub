@@ -6,6 +6,7 @@ import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import '../../../core/services/push_reminders.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/reading_plan.dart';
 import 'add_reading_plan_sheet.dart';
@@ -155,13 +156,15 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                       color: NeuColors.onSurface, size: 22),
                   onPressed: _showPlanMenu,
                 ),
-                const SizedBox(width: 4),
-                NeuToggle(
-                  value: plan.reminderEnabled,
-                  onChanged: (val) => ref
-                      .read(readingPlansProvider.notifier)
-                      .setReminder(plan, val),
-                ),
+                if (ref.watch(remindersAvailableProvider)) ...[
+                  const SizedBox(width: 4),
+                  NeuToggle(
+                    value: plan.reminderEnabled,
+                    onChanged: (val) => ref
+                        .read(readingPlansProvider.notifier)
+                        .setReminder(plan, val),
+                  ),
+                ],
               ]),
             ),
             const SizedBox(height: 8),

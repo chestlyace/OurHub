@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:cloudinary_public/cloudinary_public.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -16,6 +17,7 @@ import 'package:record/record.dart';
 
 import '../data/journal_providers.dart';
 import '../data/journal_repository.dart';
+import '../domain/voice_recording.dart';
 
 const _moodOptions = [
   ('happy', 'Happy', Icons.sentiment_very_satisfied),
@@ -40,7 +42,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
   final _imagePicker = ImagePicker();
   AudioRecorder? _audioRecorder;
   String? _selectedMood;
-  final List<File> _selectedImages = [];
+  final List<XFile> _selectedImages = [];
   String? _recordedAudioPath;
   bool _isPosting = false;
 
@@ -95,20 +97,34 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     _audioRecorder?.dispose();
     _audioRecorder = AudioRecorder();
 
-    if (!await _audioRecorder!.hasPermission()) return;
+    try {
+      if (!await _audioRecorder!.hasPermission()) {
+        _showRecordingError('Allow microphone access to record a voice note.');
+        return;
+      }
 
-    final dir = await getTemporaryDirectory();
-    final path =
-        '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      // Browsers record to memory and ignore the path.
+      final path = kIsWeb
+          ? ''
+          : '${(await getTemporaryDirectory()).path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
-    await _audioRecorder!.start(
-      RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: 128000,
-        sampleRate: 44100,
-      ),
-      path: path,
-    );
+      await _audioRecorder!.start(
+        RecordConfig(
+          encoder: await pickVoiceEncoder(_audioRecorder!.isEncoderSupported),
+          bitRate: 128000,
+          sampleRate: 44100,
+        ),
+        path: path,
+      );
+      // In browsers a failed start is swallowed instead of thrown.
+      if (kIsWeb && !await _audioRecorder!.isRecording()) {
+        _showRecordingError('Could not start recording.');
+        return;
+      }
+    } catch (_) {
+      _showRecordingError('Could not start recording.');
+      return;
+    }
 
     _recordingDuration = Duration.zero;
     _amplitudes.clear();
@@ -141,6 +157,12 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
       });
       _pulseController.repeat();
     }
+  }
+
+  void _showRecordingError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _stopRecording({bool discard = false}) async {
@@ -183,7 +205,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     final images = await _imagePicker.pickMultiImage(imageQuality: 80);
     if (images.isNotEmpty) {
       setState(() {
-        _selectedImages.addAll(images.map((x) => File(x.path)));
+        _selectedImages.addAll(images);
       });
     }
   }
@@ -463,8 +485,11 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
                 padding: EdgeInsets.zero,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    _selectedImages[index],
+                  child: Image(
+                    image: kIsWeb
+                        ? NetworkImage(_selectedImages[index].path)
+                        : FileImage(File(_selectedImages[index].path))
+                            as ImageProvider,
                     width: 80,
                     height: 80,
                     fit: BoxFit.cover,
@@ -819,6 +844,9 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
         _pointerCurrentY = event.position.dy;
         _isHolding = true;
         await _startRecording();
+        // Released while the permission prompt was open: keep recording
+        // hands-free, since no release event is coming to stop it.
+        if (mounted && _isRecording && !_isHolding) _lockRecording();
       },
       onPointerMove: (event) {
         _pointerCurrentY = event.position.dy;

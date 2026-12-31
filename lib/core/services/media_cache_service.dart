@@ -3,13 +3,17 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 class MediaCacheService {
-  MediaCacheService(this._dio);
+  MediaCacheService(this._dio, {this.hasFileSystem = !kIsWeb});
 
   final Dio _dio;
+
+  /// False in browsers, which cache media themselves and play it from its URL.
+  final bool hasFileSystem;
   Directory? _cacheDir;
 
   Future<Directory> _getCacheDir() async {
@@ -37,6 +41,7 @@ class MediaCacheService {
   }
 
   Future<bool> isCached(String url) async {
+    if (!hasFileSystem) return true;
     final dir = await _getCacheDir();
     final ext = _extensionFromUrl(url);
     final file = File('${dir.path}/${_urlHash(url)}$ext');
@@ -44,6 +49,7 @@ class MediaCacheService {
   }
 
   Future<String?> getLocalPath(String url) async {
+    if (!hasFileSystem) return null;
     final dir = await _getCacheDir();
     final ext = _extensionFromUrl(url);
     final file = File('${dir.path}/${_urlHash(url)}$ext');

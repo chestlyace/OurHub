@@ -14,4 +14,9 @@ class AppConfig {
     'API_BASE_URL',
     defaultValue: 'http://192.168.1.154:8080',
   );
+
+  /// OAuth client ID for exporting to Google Calendar from a browser. The
+  /// export button stays hidden on the web while this is empty.
+  static const String googleWebClientId =
+      String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/push_reminders.dart';
 import '../../../core/services/google_calendar_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neu_card.dart';
@@ -441,22 +442,25 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                _sectionLabel('REMINDER'),
-                NeuWell(
-                  borderRadius: 14,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Column(
-                    children: [
-                      for (final lead in ReminderLead.values)
-                        _buildReminderOption(lead),
-                    ],
+                if (ref.watch(remindersAvailableProvider)) ...[
+                  _sectionLabel('REMINDER'),
+                  NeuWell(
+                    borderRadius: 14,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Column(
+                      children: [
+                        for (final lead in ReminderLead.values)
+                          _buildReminderOption(lead),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 if (_isEditing) ...[
                   const SizedBox(height: 24),
                   if (e!.isExported)
                     _buildExportedBadge()
-                  else
+                  else if (ref.watch(googleCalendarServiceProvider).available)
                     _buildExportButton(),
                 ],
                 const SizedBox(height: 32),
