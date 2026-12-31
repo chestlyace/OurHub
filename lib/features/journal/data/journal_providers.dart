@@ -92,7 +92,10 @@ class JournalFeedNotifier extends StateNotifier<AsyncValue<List<JournalEntry>>> 
   }
 
   void prependEntry(JournalEntry entry) {
-    state = state.whenData((entries) => [entry, ...entries]);
+    // Your own new entry arrives twice: from posting it and from the live update.
+    state = state.whenData((entries) => entries.any((e) => e.id == entry.id)
+        ? entries
+        : [entry, ...entries]);
   }
 
   Future<void> refresh() async {
