@@ -94,10 +94,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Center(
-                                child: Text(
-                                  _monthLabel(displayedMonth),
-                                  style: AppTextStyles.headlineLgMobile.copyWith(
-                                    color: NeuColors.onSurface,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _monthLabel(displayedMonth),
+                                    style: AppTextStyles.headlineLgMobile.copyWith(
+                                      color: NeuColors.onSurface,
+                                    ),
                                   ),
                                 ),
                               ),
