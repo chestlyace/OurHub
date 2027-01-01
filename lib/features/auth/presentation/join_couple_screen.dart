@@ -1,11 +1,16 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../features/auth/data/couple_repository.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/neu_button.dart';
+import '../data/couple_repository.dart';
+import 'widgets/auth_page.dart';
+import 'widgets/fields.dart';
 
 class JoinCoupleScreen extends ConsumerStatefulWidget {
   const JoinCoupleScreen({super.key});
@@ -14,152 +19,71 @@ class JoinCoupleScreen extends ConsumerStatefulWidget {
   ConsumerState<JoinCoupleScreen> createState() => _JoinCoupleScreenState();
 }
 
-class _JoinCoupleScreenState extends ConsumerState<JoinCoupleScreen> {
-  final _nameController = TextEditingController();
-  final _codeController = TextEditingController();
-  bool _isLoading = false;
-  String? _error;
+class _JoinCoupleScreenState extends ConsumerState<JoinCoupleScreen>
+    with FormSending {
+  final _name = TextEditingController();
+  final _code = TextEditingController();
+
+  static const _codeLength = 6;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _codeController.dispose();
+    _name.dispose();
+    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _joinCouple() async {
-    if (_nameController.text.isEmpty) {
-      setState(() => _error = 'Please enter your name');
-      return;
-    }
-
-    if (_codeController.text.isEmpty) {
-      setState(() => _error = 'Please enter the invite code');
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      await ref.read(coupleRepositoryProvider).join(
-        inviteCode: _codeController.text.toUpperCase(),
-        name: _nameController.text,
+  Future<void> _join() => send(
+        () async {
+          await ref.read(coupleRepositoryProvider).join(
+                inviteCode: _code.text,
+                name: _name.text.trim(),
+              );
+          if (!mounted) return;
+          ref.invalidate(coupleWithUserProvider);
+          context.go('/pin-lock');
+        },
+        problem: _name.text.trim().isEmpty
+            ? 'Enter your name.'
+            : _code.text.length != _codeLength
+                ? 'An invite code has $_codeLength letters and digits.'
+                : null,
+        explain: (error) => switch (error) {
+          DioException(response: Response(statusCode: 404)) =>
+            'No couple has this invite code. Check it with your partner.',
+          _ => errorMessage(error),
+        },
       );
-
-      ref.invalidate(coupleWithUserProvider);
-
-      if (mounted) {
-        context.go('/pin-lock');
-      }
-    } catch (e) {
-      setState(() => _error = errorMessage(e));
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: NeuColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.go('/onboarding'),
+    return AuthPage(
+      title: 'Join your partner',
+      text: 'They find the invite code in their settings.',
+      onBack: () => context.go('/pairing'),
+      children: [
+        NameField(controller: _name),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _code,
+          style: AppTextStyles.headlineLgMobile.copyWith(letterSpacing: 6),
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.done,
+          autocorrect: false,
+          enableSuggestions: false,
+          inputFormatters: [
+            // Codes are pasted with spaces, or typed in small letters.
+            FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+            LengthLimitingTextInputFormatter(_codeLength),
+            TextInputFormatter.withFunction((_, typed) =>
+                typed.copyWith(text: typed.text.toUpperCase())),
+          ],
+          onSubmitted: (_) => _join(),
+          decoration: fieldDecoration('Invite code'),
         ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Join a couple',
-                style: TextStyle(
-                  color: NeuColors.onBackground,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 32),
-              TextField(
-                controller: _nameController,
-                style: TextStyle(color: NeuColors.onBackground),
-                decoration: InputDecoration(
-                  labelText: 'Your name',
-                  labelStyle: TextStyle(color: NeuColors.onSurfaceVariant),
-                  filled: true,
-                  fillColor: NeuColors.surfaceContainer,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _codeController,
-                style: TextStyle(
-                  color: NeuColors.onBackground,
-                  fontSize: 24,
-                  letterSpacing: 8,
-                ),
-                textCapitalization: TextCapitalization.characters,
-                maxLength: 6,
-                textAlign: TextAlign.center,
-                decoration: InputDecoration(
-                  labelText: 'Invite code',
-                  labelStyle: TextStyle(color: NeuColors.onSurfaceVariant),
-                  filled: true,
-                  fillColor: NeuColors.surfaceContainer,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  counterText: '',
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ],
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _joinCouple,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: NeuColors.primary,
-                  foregroundColor: NeuColors.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text(
-                        'Join couple',
-                        style: TextStyle(fontSize: 16),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
+        FormError(error),
+        MainButton(label: 'Join', busy: busy, onTap: _join),
+      ],
     );
   }
 }

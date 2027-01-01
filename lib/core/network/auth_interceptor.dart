@@ -1,10 +1,18 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// These start a session, so they neither need one nor end one.
+const _signInPaths = {
+  '/auth/register',
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/reset',
+};
+
 class AuthInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    if (options.path.startsWith('/auth/')) {
+    if (_signInPaths.contains(options.path)) {
       handler.next(options);
       return;
     }
@@ -34,7 +42,7 @@ class RefreshInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     final request = err.requestOptions;
     if (err.response?.statusCode != 401 ||
-        request.path.startsWith('/auth/') ||
+        _signInPaths.contains(request.path) ||
         request.extra[_repeated] == true) {
       return handler.next(err);
     }
@@ -77,6 +85,12 @@ class RefreshInterceptor extends Interceptor {
     } on DioException catch (failure) {
       // Anything else, such as a lost connection, says nothing about the session.
       if (failure.response?.statusCode == 401) {
+        // Replaced while waiting, such as by a new password.
+        await prefs.reload();
+        if (prefs.getString('refresh_token') case final now?
+            when now != refreshToken) {
+          return;
+        }
         await prefs.remove('access_token');
         await prefs.remove('refresh_token');
         await prefs.remove('user_id');

@@ -2,23 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/couple_provider.dart';
+import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../auth/domain/models.dart';
-import '../../journal/presentation/chat_format.dart';
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-/// How many days from today to [date]; negative for the past.
-int daysUntil(DateTime date, {DateTime? now}) {
-  final today = now ?? DateTime.now();
-  return DateTime.utc(date.year, date.month, date.day)
-      .difference(DateTime.utc(today.year, today.month, today.day))
-      .inDays;
-}
+import '../../../shared/widgets/avatar.dart';
+import '../../../shared/widgets/pressable.dart';
 
 String dueLabel(DateTime due, {bool hasTime = false, DateTime? now}) {
   final today = now ?? DateTime.now();
@@ -26,9 +14,8 @@ String dueLabel(DateTime due, {bool hasTime = false, DateTime? now}) {
     0 => 'Today',
     1 => 'Tomorrow',
     -1 => 'Yesterday',
-    > 1 && < 7 => _weekdays[due.weekday - 1],
-    _ => '${due.day} ${_months[due.month - 1]}'
-        '${due.year == today.year ? '' : ' ${due.year}'}',
+    > 1 && < 7 => weekdayNames[due.weekday - 1],
+    _ => formatShortDate(due, now: today),
   };
   return hasTime ? '$day ${formatTime(due)}' : day;
 }
@@ -88,25 +75,10 @@ class PersonAvatar extends ConsumerWidget {
     final pair = ref.watch(pairProvider);
     final user = pair.byId(userId);
     if (user == null) return const SizedBox.shrink();
-    final color = pair.colorOf(userId);
     return Semantics(
       label: pair.nameOf(userId),
-      excludeSemantics: true,
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        child: Text(
-          user.name.characters.first.toUpperCase(),
-          style: TextStyle(
-            fontSize: size * 0.5,
-            height: 1,
-            fontWeight: FontWeight.w700,
-            color: onColor(color),
-          ),
-        ),
-      ),
+      child: Avatar(
+          name: user.name, color: user.favoriteColor, radius: size / 2),
     );
   }
 }
@@ -130,40 +102,40 @@ class NoteChip extends StatelessWidget {
     final ink = selected
         ? NeuColors.onPrimary
         : color ?? NeuColors.onSurfaceVariant;
-    return Semantics(
-      button: onTap != null,
-      selected: selected ? true : null,
-      child: Material(
+    final chip = Container(
+      padding: EdgeInsets.symmetric(
+          horizontal: 12, vertical: onTap == null ? 5 : 8),
+      decoration: BoxDecoration(
         color: selected ? NeuColors.primary : NeuColors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(9999),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-                horizontal: 12, vertical: onTap == null ? 5 : 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: ink),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: ink, fontSize: 13, height: 1.3),
-                  ),
-                ),
-              ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: ink),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMd
+                  .copyWith(color: ink, fontSize: 13, height: 1.3),
             ),
           ),
-        ),
+        ],
       ),
     );
+    return onTap == null
+        ? chip
+        : Pressable(
+            onTap: onTap,
+            selected: selected ? true : null,
+            radius: 24,
+            child: chip,
+          );
   }
 }
 

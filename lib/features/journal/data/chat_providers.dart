@@ -9,8 +9,10 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client_provider.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/couple_provider.dart';
+import '../../../core/providers/live_changes.dart';
 import '../../../routing/app_lock.dart';
 import '../../../shared/models/streak.dart';
+import '../../news/data/news_providers.dart';
 import '../domain/chat_message.dart';
 import 'chat_api.dart';
 import 'chat_background.dart';
@@ -148,7 +150,13 @@ final chatConnectionProvider =
     sync: ref.watch(chatSyncProvider).valueOrNull,
     createService: ref.watch(realtimeFactoryProvider),
     inUse: ref.watch(appLockProvider).inUse,
-    onReconnected: () => ref.invalidate(coupleWithUserProvider),
+    onChanged: (area) {
+      if (area == LiveArea.couple || area == LiveArea.everything) {
+        ref.invalidate(coupleWithUserProvider);
+      }
+      ref.read(liveChangesProvider).add(area);
+    },
+    onNews: ref.read(newsProvider.notifier).receive,
     restsWhenHidden: () => ref.read(chatNotificationsProvider).stayConnected,
   );
 });
@@ -158,11 +166,13 @@ class ChatConnection extends StateNotifier<ChatPresence> {
     required ChatSync? sync,
     required RealtimeFactory createService,
     required ValueListenable<bool> inUse,
-    required VoidCallback onReconnected,
+    required void Function(LiveArea area) onChanged,
+    required void Function(Json news) onNews,
     required ValueGetter<bool> restsWhenHidden,
   })  : _sync = sync,
         _inUse = inUse,
-        _onReconnected = onReconnected,
+        _onChanged = onChanged,
+        _onNews = onNews,
         _restsWhenHidden = restsWhenHidden,
         super(const ChatPresence()) {
     if (sync == null) return;
@@ -180,7 +190,8 @@ class ChatConnection extends StateNotifier<ChatPresence> {
 
   final ChatSync? _sync;
   final ValueListenable<bool> _inUse;
-  final VoidCallback _onReconnected;
+  final void Function(LiveArea area) _onChanged;
+  final void Function(Json news) _onNews;
 
   /// The background connection takes over then.
   final ValueGetter<bool> _restsWhenHidden;
@@ -188,7 +199,9 @@ class ChatConnection extends StateNotifier<ChatPresence> {
   final _notes = StreamController<Json>.broadcast();
   Timer? _typingTimer;
   Timer? _waitingTimer;
-  bool _wasOffline = false;
+
+  /// Every `ready` after the first follows a time without news.
+  bool _mayHaveMissed = false;
 
   /// What arrives about the notes, and `ready` after each (re)connection.
   Stream<Json> get notes => _notes.stream;
@@ -206,7 +219,6 @@ class ChatConnection extends StateNotifier<ChatPresence> {
       state = ChatPresence(
           connected: true, online: state.online, lastSeen: state.lastSeen);
     } else {
-      _wasOffline = true;
       state = state.copyWith(connected: false);
       _startWaiting();
     }
@@ -236,8 +248,9 @@ class ChatConnection extends StateNotifier<ChatPresence> {
       case 'ready':
         _notes.add(message);
         _catchUp();
-        if (_wasOffline) _onReconnected();
-        _wasOffline = false;
+        // The partner may have joined while this one was setting up.
+        _onChanged(_mayHaveMissed ? LiveArea.everything : LiveArea.couple);
+        _mayHaveMissed = true;
       case 'entry':
         final entry = message['entry'] as Json;
         if (entry['author_id'] != sync.myId) _setTyping(false);
@@ -254,6 +267,11 @@ class ChatConnection extends StateNotifier<ChatPresence> {
           lastSeen: lastSeen == null ? null : DateTime.parse(lastSeen),
         );
         if (!state.online) _setTyping(false);
+      case 'changed':
+        final area = LiveArea.values.asNameMap()[message['area']];
+        if (area != null) _onChanged(area);
+      case 'news':
+        _onNews(message['item'] as Json);
       case final String type when type.startsWith('note_'):
         _notes.add(message);
     }
@@ -272,7 +290,7 @@ class ChatConnection extends StateNotifier<ChatPresence> {
     try {
       await work;
     } on DioException {
-      _wasOffline = true;
+      _mayHaveMissed = true;
     }
   }
 

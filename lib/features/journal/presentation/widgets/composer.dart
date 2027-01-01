@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/theme/motion.dart';
 import '../../../../shared/widgets/neu_button.dart';
 import '../../../../shared/widgets/neu_well.dart';
 import '../../data/chat_providers.dart';
@@ -15,7 +16,8 @@ import '../../data/voice_recorder.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/describe.dart';
 import '../../domain/moods.dart';
-import '../chat_format.dart';
+import '../../../../shared/dates.dart';
+import '../../../../shared/widgets/avatar.dart';
 import 'emoji_text.dart';
 import 'message_bubble.dart';
 import 'mood_chips.dart';
@@ -226,7 +228,7 @@ class ComposerState extends ConsumerState<Composer> {
               tooltip: _panelOpen ? 'Close' : 'Photos, moods and more',
               icon: AnimatedRotation(
                 turns: _panelOpen ? 0.125 : 0,
-                duration: const Duration(milliseconds: 150),
+                duration: Motion.of(context, Motion.fade),
                 child: const Icon(Icons.add),
               ),
             )
@@ -317,20 +319,19 @@ class ComposerState extends ConsumerState<Composer> {
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(
-            button: true,
+          NeuButton(
+            onTap: onTap,
             label: label,
-            child: NeuButton(
-              onTap: onTap,
-              size: 52,
-              color: NeuColors.surfaceContainer,
-              child: Icon(icon, color: NeuColors.primary),
-            ),
+            size: 52,
+            color: NeuColors.surfaceContainer,
+            child: Icon(icon, color: NeuColors.primary),
           ),
           const SizedBox(height: 8),
-          Text(label,
-              style: AppTextStyles.labelCaps.copyWith(
-                  color: NeuColors.onSurfaceVariant, letterSpacing: 0)),
+          ExcludeSemantics(
+            child: Text(label,
+                style: AppTextStyles.labelCaps.copyWith(
+                    color: NeuColors.onSurfaceVariant, letterSpacing: 0)),
+          ),
         ],
       );
 }
@@ -341,15 +342,11 @@ class SendButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
+  Widget build(BuildContext context) => NeuButton(
+        onTap: onTap,
         label: 'Send',
-        child: NeuButton(
-          onTap: onTap ?? () {},
-          size: 48,
-          color: NeuColors.primary,
-          child: const Icon(Icons.send, size: 20, color: NeuColors.onPrimary),
-        ),
+        color: NeuColors.primary,
+        child: const Icon(Icons.send, size: 20, color: NeuColors.onPrimary),
       );
 }
 
@@ -430,7 +427,7 @@ class PhotoStrip extends StatelessWidget {
                   child: IconButton(
                     onPressed: () => onRemove(i),
                     tooltip: 'Remove photo',
-                    visualDensity: VisualDensity.compact,
+                    alignment: Alignment.topRight,
                     icon: const CircleAvatar(
                       radius: 10,
                       backgroundColor: Colors.black54,
@@ -590,7 +587,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
                   onPointerCancel: (_) => _release(),
                   child: AnimatedScale(
                     scale: recording ? 1.2 : 1,
-                    duration: const Duration(milliseconds: 120),
+                    duration: Motion.of(context, Motion.press),
                     child: Container(
                       width: 48,
                       height: 48,

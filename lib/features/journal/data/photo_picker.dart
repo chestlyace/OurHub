@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../routing/app_lock.dart';
 import '../domain/chat_message.dart';
 
 /// The server accepts this many photos in a message.
@@ -10,23 +11,25 @@ const maxPhotos = 10;
 
 /// Lets the user choose or take photos, made small enough to send.
 class PhotoPicker {
-  const PhotoPicker();
+  const PhotoPicker(this._lock);
+
+  final AppLock _lock;
 
   static const _maxSide = 2048.0;
   static const _quality = 80;
 
   Future<List<Attachment>> choose() async {
-    final files = await ImagePicker().pickMultiImage(
-        maxWidth: _maxSide, maxHeight: _maxSide, imageQuality: _quality);
+    final files = await _lock.errand(() => ImagePicker().pickMultiImage(
+        maxWidth: _maxSide, maxHeight: _maxSide, imageQuality: _quality));
     return Future.wait(files.take(maxPhotos).map(_read));
   }
 
   Future<List<Attachment>> take() async {
-    final file = await ImagePicker().pickImage(
+    final file = await _lock.errand(() => ImagePicker().pickImage(
         source: ImageSource.camera,
         maxWidth: _maxSide,
         maxHeight: _maxSide,
-        imageQuality: _quality);
+        imageQuality: _quality));
     return [if (file != null) await _read(file)];
   }
 
@@ -43,4 +46,5 @@ class PhotoPicker {
   }
 }
 
-final photoPickerProvider = Provider<PhotoPicker>((ref) => const PhotoPicker());
+final photoPickerProvider =
+    Provider<PhotoPicker>((ref) => PhotoPicker(ref.watch(appLockProvider)));

@@ -3,13 +3,15 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/auth_gate.dart';
 import '../features/auth/presentation/pairing_screen.dart';
-import '../features/auth/presentation/onboarding_screen.dart';
 import '../features/auth/presentation/create_couple_screen.dart';
 import '../features/auth/presentation/join_couple_screen.dart';
 import '../features/couples/presentation/pin_lock_screen.dart';
 import '../features/journal/presentation/long_entry_screen.dart';
 import '../features/notes/presentation/notes_screen.dart';
 import '../features/prayer/presentation/reflections_plans_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import '../features/today/presentation/memories_screen.dart';
+import '../features/today/presentation/questions_screen.dart';
 import '../app.dart';
 import 'app_lock.dart';
 
@@ -24,10 +26,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         builder: (context, state) => const AuthGate(),
-      ),
-      GoRoute(
-        path: '/onboarding',
-        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
         path: '/pairing',
@@ -57,6 +55,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/notes/page',
         builder: (context, state) =>
             NotePageScreen(pageId: state.uri.queryParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/questions',
+        builder: (context, state) => const QuestionsScreen(),
+      ),
+      GoRoute(
+        path: '/memories',
+        builder: (context, state) => const MemoriesScreen(),
       ),
       GoRoute(
         path: '/reflections',

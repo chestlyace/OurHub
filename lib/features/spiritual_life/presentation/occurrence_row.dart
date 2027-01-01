@@ -1,66 +1,78 @@
 import 'package:flutter/material.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/confirmation_row.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import '../domain/prayer_schedule.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class OccurrenceRow extends StatelessWidget {
+import '../../../core/providers/couple_provider.dart';
+import '../../../shared/dates.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/theme/motion.dart';
+import '../../../shared/widgets/pressable.dart';
+import '../../../shared/widgets/tick.dart';
+import '../domain/prayer_schedule.dart';
+import 'prayer_week.dart';
+import 'small_parts.dart';
+
+/// One prayer time among all the days of a schedule.
+class OccurrenceRow extends ConsumerWidget {
   const OccurrenceRow({
     super.key,
     required this.occurrence,
+    required this.today,
     required this.onToggle,
-    required this.onReschedule,
+    required this.onMove,
   });
 
   final PrayerOccurrence occurrence;
+  final DateTime today;
   final VoidCallback onToggle;
-  final VoidCallback onReschedule;
+  final VoidCallback onMove;
 
   @override
-  Widget build(BuildContext context) {
-    final statusColor = switch (occurrence.status) {
-      OccurrenceStatus.done => NeuColors.primary,
-      OccurrenceStatus.missed => NeuColors.error,
-      OccurrenceStatus.rescheduled => NeuColors.tertiary,
-      _ => NeuColors.onSurfaceVariant,
-    };
-    return NeuCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final partner = ref.watch(currentPartnerProvider)?.name ?? 'your partner';
+    final date = formatShortDate(occurrence.occurrenceDate);
+    final mark = occurrence.mark(today);
+    void toggle() {
+      lightTap();
+      onToggle();
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  occurrence.occurrenceDate.toLocal().toString().split(' ')[0],
-                  style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
-                ),
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(date,
+                      style: AppTextStyles.bodyMd
+                          .copyWith(color: NeuColors.onSurface)),
+                  Text(
+                    occurrence.words(today, partner: partner),
+                    style: AppTextStyles.labelCaps.copyWith(
+                      color: mark == DayMark.both
+                          ? NeuColors.primary
+                          : NeuColors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(9999),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.4)),
-                ),
-                child: Text(occurrence.status.name,
-                    style: AppTextStyles.labelCaps.copyWith(color: statusColor)),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              ConfirmationRow(
-                mineDone: occurrence.mineDone,
-                partnerDone: occurrence.partnerDone,
-                onToggle: onToggle,
+          if (mark == DayMark.missed)
+            QuietButton('Move', label: 'Move $date', onTap: onMove),
+          if (!occurrence.day.isAfter(today))
+            Semantics(
+              checked: occurrence.mineDone,
+              label: 'You, $date',
+              onTap: toggle,
+              excludeSemantics: true,
+              child: Pressable(
+                onTap: toggle,
+                child: Tick(done: occurrence.mineDone),
               ),
-              const Spacer(),
-              if (occurrence.status == OccurrenceStatus.missed)
-                TextButton(onPressed: onReschedule, child: const Text('Reschedule')),
-            ],
-          ),
+            ),
         ],
       ),
     );

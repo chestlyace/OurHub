@@ -10,6 +10,7 @@ import '../../../core/network/error_message.dart';
 import '../../../core/network/unreachable.dart';
 import '../../../core/services/device_time_zone.dart';
 import '../domain/models.dart';
+import 'biometrics.dart';
 import 'offline_pin.dart';
 
 class CoupleRepository {
@@ -33,7 +34,7 @@ class CoupleRepository {
         'name': name,
         'accent_color': accentColor,
         'pin_hash': _hash(pin),
-        if (timeZone != null) 'timezone': timeZone,
+        'timezone': ?timeZone,
       },
     );
     return Couple.fromJson(Map<String, dynamic>.from(response.data as Map));
@@ -96,18 +97,6 @@ class CoupleRepository {
     return CoupleWithUser.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
-  Future<CoupleWithUser> updateCoupleAccentColor({
-    required String accentColor,
-  }) async {
-    final response = await _dio.patch(
-      '/couples/me/couple',
-      data: {
-        'accent_color': accentColor,
-      },
-    );
-    return CoupleWithUser.fromJson(Map<String, dynamic>.from(response.data as Map));
-  }
-
   /// Throws unless the PIN is right. Only when the server can't be reached,
   /// this device checks it.
   Future<void> verifyPin(String pin) async {
@@ -136,14 +125,27 @@ class CoupleRepository {
     await _offlinePin.remember(next);
   }
 
+  /// For a forgotten PIN: the account's password stands in for it.
+  Future<void> resetPin({
+    required String password,
+    required String next,
+  }) async {
+    await _dio.put('/couples/me/pin/reset',
+        data: {'password': password, 'new_pin_hash': _hash(next)});
+    await _offlinePin.remember(next);
+  }
+
   Future<void> leaveCouple() async {
     await _dio.delete('/couples/me');
     await forgetDevice();
   }
 
-  /// Removes what this device keeps for opening the app offline.
+  /// Removes what this device keeps for opening the app without the server or
+  /// the PIN.
   Future<void> forgetDevice() async {
-    await (await SharedPreferences.getInstance()).remove(_cacheKey);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cacheKey);
+    await prefs.remove(biometricUserKey);
     await _offlinePin.forget();
   }
 
@@ -154,9 +156,14 @@ class WrongPinException implements Exception {
   const WrongPinException();
 }
 
+bool isWrongPin(Object error) => switch (error) {
+      WrongPinException() => true,
+      DioException(response: Response(statusCode: 403)) => true,
+      _ => false,
+    };
+
 String pinErrorMessage(Object error) => switch (error) {
-      WrongPinException() => 'Incorrect PIN',
-      DioException(response: Response(statusCode: 403)) => 'Incorrect PIN',
+      _ when isWrongPin(error) => 'Incorrect PIN',
       DioException(response: Response(statusCode: 429)) =>
         'Too many tries. Wait a few minutes and try again.',
       _ => errorMessage(error),

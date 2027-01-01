@@ -1,16 +1,23 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/navigation.dart';
+import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/theme/motion.dart';
+import '../../../shared/widgets/app_page.dart';
+import '../../../shared/widgets/loaded.dart';
 import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
-import '../../../shared/widgets/neu_toggle.dart';
-import '../../../shared/widgets/neu_well.dart';
-import '../../../core/providers/couple_provider.dart';
+import '../../../shared/widgets/reveal.dart';
 import '../data/calendar_providers.dart';
-import '../data/calendar_repository.dart';
 import '../domain/calendar_event.dart';
-import '../presentation/event_form_sheet.dart';
+import 'choice_pills.dart';
+import 'day_pages.dart';
+import 'event_card.dart';
+import 'event_form_sheet.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -20,689 +27,259 @@ class CalendarScreen extends ConsumerStatefulWidget {
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() => ref.read(calendarEventsProvider.notifier).load());
+  static const _upcomingShown = 10;
+
+  CalendarView _view = CalendarView.month;
+  late int _page = _view.pageOf(DateTime.now());
+  DateTime? _selected;
+
+  bool get _showsToday => _page == _view.pageOf(DateTime.now());
+
+  /// The day in front of the user, such as for a new event.
+  DateTime get _day =>
+      _selected ??
+      (_showsToday ? dayOf(DateTime.now()) : _view.firstDay(_page));
+
+  void _goTo(int page) => setState(() {
+        _page = max(0, page);
+        _selected = null;
+      });
+
+  void _changeView(CalendarView view) => setState(() {
+        _page = view.pageOf(_day);
+        _view = view;
+      });
+
+  void _tapDay(DateTime day) => setState(() =>
+      _selected = _selected != null && sameDay(day, _selected!) ? null : day);
+
+  Future<void> _openForm([CalendarEvent? event]) =>
+      EventFormSheet.show(context, initial: event, anchorDay: _day);
+
+  CalendarEvent? _eventWith(int id) => ref
+      .read(calendarEventsProvider)
+      .valueOrNull
+      ?.where((event) => event.id == id)
+      .firstOrNull;
+
+  /// Opens the event of a notification that was tapped.
+  Future<void> _openItem() async {
+    int? wanted() => idToOpen(ref.read(itemToOpenProvider), 'event');
+    final id = wanted();
+    if (id == null) return;
+    // It may have just been added or changed, so the list here may be old.
+    final loading = ref.read(calendarEventsProvider.notifier).load();
+    await (_eventWith(id) == null
+        ? loading
+        : loading.timeout(const Duration(seconds: 2), onTimeout: () {}));
+    // While the PIN or another screen is on top, it waits.
+    if (!mounted || wanted() != id || !ModalRoute.of(context)!.isCurrent) {
+      return;
+    }
+    ref.read(itemToOpenProvider.notifier).state = null;
+    final event = _eventWith(id);
+    if (event == null) return;
+    final today = dayOf(DateTime.now());
+    final next = upcomingEvents([event], today, 1).firstOrNull ??
+        event.occurrences(event.startAt.toLocal(), today).lastOrNull;
+    setState(() {
+      _selected = dayOf(next?.start ?? event.startAt.toLocal());
+      _page = max(0, _view.pageOf(_selected!));
+    });
+    await _openForm(event);
   }
 
   @override
   Widget build(BuildContext context) {
-    final displayedMonth = ref.watch(displayedMonthProvider);
-    final weekView = ref.watch(weekViewModeProvider);
-    final selectedDay = ref.watch(selectedDayProvider);
-    final eventsAsync = ref.watch(calendarEventsProvider);
-    final topInset = MediaQuery.of(context).padding.top + 12;
-
-    return Scaffold(
-      backgroundColor: NeuColors.background,
-      body: Stack(
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              padding: EdgeInsets.only(top: topInset, bottom: 120),
-              child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(minHeight: constraints.maxHeight - topInset - 120),
-                child: IntrinsicHeight(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Row(
-                          children: [
-                            NeuCard(
-                              padding: const EdgeInsets.all(8),
-                              borderRadius: 9999,
-                              child: const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: Icon(
-                                  Icons.calendar_today,
-                                  color: NeuColors.onSurfaceVariant,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'OurCalendar',
-                              style: AppTextStyles.display.copyWith(
-                                color: NeuColors.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              onTap: () => _shiftMonth(ref, displayedMonth, -1),
-                              child: NeuButton(
-                                onTap: () => _shiftMonth(ref, displayedMonth, -1),
-                                child: const Icon(
-                                  Icons.chevron_left,
-                                  color: NeuColors.onSurface,
-                                  size: 22,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    _monthLabel(displayedMonth),
-                                    style: AppTextStyles.headlineLgMobile.copyWith(
-                                      color: NeuColors.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            NeuButton(
-                              onTap: () => _shiftMonth(ref, displayedMonth, 1),
-                              child: const Icon(
-                                Icons.chevron_right,
-                                color: NeuColors.onSurface,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            NeuWell(
-                              borderRadius: 9999,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    weekView ? 'Week' : 'Month',
-                                    style: AppTextStyles.labelCaps.copyWith(
-                                      color: NeuColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  NeuToggle(
-                                    value: weekView,
-                                    onChanged: (v) =>
-                                        ref.read(weekViewModeProvider.notifier).state = v,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: eventsAsync.when(
-                          loading: () => const Center(
-                            child: CircularProgressIndicator(color: NeuColors.primary),
-                          ),
-                          error: (error, _) => Center(
-                            child: NeuCard(
-                              padding: const EdgeInsets.all(24),
-                              onTap: () =>
-                                  ref.read(calendarEventsProvider.notifier).load(),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Could not load events',
-                                    style: AppTextStyles.bodyMd.copyWith(
-                                      color: NeuColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Tap to retry',
-                                    style: AppTextStyles.labelCaps.copyWith(
-                                      color: NeuColors.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          data: (events) => weekView
-                              ? _buildWeekStrip(ref, displayedMonth, selectedDay, events)
-                              : _buildMonthGrid(ref, displayedMonth, selectedDay, events),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          selectedDay == null
-                              ? 'Upcoming'
-                              : _dayLabel(selectedDay),
-                          style: AppTextStyles.headlineSm.copyWith(
-                            color: NeuColors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      eventsAsync.when(
-                        loading: () => const SizedBox.shrink(),
-                        error: (_, _) => const SizedBox.shrink(),
-                        data: (events) => _buildEventList(
-                          ref,
-                          events,
-                          selectedDay,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 100,
-            right: 20,
-            child: NeuButton(
-              onTap: () => _openEventForm(ref, null),
-              size: 56,
-              circle: true,
-              color: NeuColors.primary,
-              child: const Icon(
-                Icons.add,
-                color: NeuColors.onPrimary,
-                size: 28,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _shiftMonth(WidgetRef ref, DateTime month, int delta) {
-    ref.read(displayedMonthProvider.notifier).state =
-        DateTime(month.year, month.month + delta);
-  }
-
-  Future<void> _openEventForm(WidgetRef ref, CalendarEvent? event) async {
-    final result = await EventFormSheet.show(
-      context,
-      initial: event,
-      anchorDay: ref.read(selectedDayProvider) ?? ref.read(displayedMonthProvider),
-    );
-    if (result == null || !mounted) return;
-
-    final notifier = ref.read(calendarEventsProvider.notifier);
-    try {
-      final saved = result.id == 0
-          ? await ref.read(calendarRepositoryProvider).createEvent(
-                title: result.title,
-                startAt: result.startAt,
-                endAt: result.endAt,
-                allDay: result.allDay,
-                location: result.location,
-                isMajor: result.isMajor,
-                reminderLeadMinutes: result.reminderLeadMinutes,
-              )
-          : await ref.read(calendarRepositoryProvider).updateEvent(
-                result.id,
-                title: result.title,
-                startAt: result.startAt,
-                endAt: result.endAt,
-                clearEndAt: result.endAt == null,
-                allDay: result.allDay,
-                location: result.location,
-                clearLocation: result.location == null || result.location!.isEmpty,
-                isMajor: result.isMajor,
-                reminderLeadMinutes: result.reminderLeadMinutes,
-                clearReminder: result.reminderLeadMinutes == null,
-              );
-      notifier.upsert(saved);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: NeuColors.errorContainer,
-            content: Text(
-              'Could not save event. Try again.',
-              style: AppTextStyles.bodyMd.copyWith(
-                color: NeuColors.onErrorContainer,
-              ),
-            ),
-          ),
-        );
-      }
+    final events = ref.watch(calendarEventsProvider);
+    final item = ref.watch(itemToOpenProvider);
+    if (idToOpen(item, 'event') != null &&
+        (ModalRoute.isCurrentOf(context) ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openItem();
+      });
     }
-  }
-
-  Widget _buildMonthGrid(
-    WidgetRef ref,
-    DateTime month,
-    DateTime? selectedDay,
-    List<CalendarEvent> events,
-  ) {
-    final firstOfMonth = DateTime(month.year, month.month, 1);
-    final leadingBlanks = firstOfMonth.weekday % 7; // Sunday-first.
-    final daysInMonth = _daysInMonth(month.year, month.month);
-    final totalCells = ((leadingBlanks + daysInMonth + 6) ~/ 7) * 7;
-
-    return NeuCard(
-      padding: const EdgeInsets.all(16),
-      borderRadius: 16,
-      child: Column(
-        children: [
-          Row(
-            children: const ['S', 'M', 'T', 'W', 'T', 'F', 'S']
-                .map(
-                  (d) => Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          d,
-                          style: AppTextStyles.labelCaps.copyWith(
-                            color: NeuColors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-          ...List.generate(totalCells ~/ 7, (rowIndex) {
-            return Row(
-              children: List.generate(7, (colIndex) {
-                final cellIndex = rowIndex * 7 + colIndex;
-                final dayNumber = cellIndex - leadingBlanks + 1;
-                if (dayNumber < 1 || dayNumber > daysInMonth) {
-                  return const Expanded(child: SizedBox(height: 48));
-                }
-                final day = DateTime(month.year, month.month, dayNumber);
-                final isToday = _isSameDay(day, DateTime.now());
-                final isSelected = selectedDay != null && _isSameDay(day, selectedDay);
-                final dayEvents = eventsOnDay(events, day);
-                final dots = _dotColors(dayEvents);
-
-                return Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: Center(
-                      child: GestureDetector(
-                        onTap: () => ref.read(selectedDayProvider.notifier).state = day,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? NeuColors.primaryContainer.withValues(alpha: 0.2)
-                                    : Colors.transparent,
-                                shape: BoxShape.circle,
-                                border: isToday && !isSelected
-                                    ? Border.all(color: NeuColors.primary.withValues(alpha: 0.6))
-                                    : null,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  '$dayNumber',
-                                  style: AppTextStyles.bodyMd.copyWith(
-                                    color: isSelected
-                                        ? NeuColors.primary
-                                        : isToday
-                                            ? NeuColors.primary
-                                            : NeuColors.onSurface,
-                                    fontWeight: isToday || isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (dots.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: dots
-                                      .map(
-                                        (color) => Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                                          child: Container(
-                                            width: 5,
-                                            height: 5,
-                                            decoration: BoxDecoration(
-                                              color: color,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              )
-                            else
-                              const SizedBox(height: 7),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            );
-          }),
-        ],
-      ),
+    final notifier = ref.read(calendarEventsProvider.notifier);
+    return AppPage(
+      title: 'OurCalendar',
+      onRefresh: notifier.refresh,
+      button: FloatingAdd(label: 'New event', onTap: _openForm),
+      slivers: [
+        SliverToBoxAdapter(child: _controls()),
+        SliverToBoxAdapter(child: _days(events.valueOrNull ?? const [])),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      ],
+      right: [
+        SliverLoaded(
+          value: events,
+          failed: "Couldn't load your events",
+          onRetry: notifier.load,
+          builder: (_, events) => _list(events),
+        ),
+      ],
     );
   }
 
-  Widget _buildWeekStrip(
-    WidgetRef ref,
-    DateTime month,
-    DateTime? selectedDay,
-    List<CalendarEvent> events,
-  ) {
-    // Week containing the selected day (or today).
-    final anchor = selectedDay ?? DateTime.now();
-    final startOfWeek = anchor.subtract(Duration(days: anchor.weekday % 7));
-
-    return Row(
-      children: List.generate(7, (i) {
-        final day = startOfWeek.add(Duration(days: i));
-        final isToday = _isSameDay(day, DateTime.now());
-        final isSelected = selectedDay != null && _isSameDay(day, selectedDay);
-        final dayEvents = eventsOnDay(events, day);
-        final dots = _dotColors(dayEvents);
-
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => ref.read(selectedDayProvider.notifier).state = day,
-            child: Column(
-              children: [
-                Text(
-                  _weekdayLabel(day),
-                  style: AppTextStyles.labelCaps.copyWith(
-                    color: isSelected
-                        ? NeuColors.primary
-                        : NeuColors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? NeuColors.primaryContainer.withValues(alpha: 0.2)
-                        : NeuColors.surfaceContainerLow,
-                    shape: BoxShape.circle,
-                    border: isToday && !isSelected
-                        ? Border.all(color: NeuColors.primary.withValues(alpha: 0.6))
-                        : null,
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${day.day}',
-                          style: AppTextStyles.bodyMd.copyWith(
-                            color: isSelected || isToday
-                                ? NeuColors.primary
-                                : NeuColors.onSurface,
-                            fontWeight:
-                                isToday || isSelected ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
-                        if (dots.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: dots
-                                  .map(
-                                    (color) => Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 1),
-                                      child: Container(
-                                        width: 4,
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          color: color,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                          )
-                        else
-                          const SizedBox(height: 6),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Widget _controls() {
+    final unit = _view.label.toLowerCase();
+    Widget arrow(IconData icon, String label, int step) => NeuButton(
+          label: label,
+          onTap: () => _goTo(_page + step),
+          child: Icon(icon, color: NeuColors.onSurface),
         );
-      }),
-    );
-  }
-
-  Widget _buildEventList(
-    WidgetRef ref,
-    List<CalendarEvent> events,
-    DateTime? selectedDay,
-  ) {
-    final list = selectedDay == null
-        ? upcomingEvents(events, DateTime.now(), 10)
-        : eventsOnDay(events, selectedDay);
-
-    if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: NeuWell(
-          borderRadius: 24,
-          padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-          child: Center(
-            child: Text(
-              selectedDay == null
-                  ? 'No upcoming events'
-                  : 'Nothing planned for this day',
-              style: AppTextStyles.bodyMd.copyWith(
-                color: NeuColors.onSurfaceVariant,
+    return Column(
+      children: [
+        Row(
+          children: [
+            arrow(Icons.chevron_left, 'Previous $unit', -1),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                header: true,
+                liveRegion: true,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _view.title(_page),
+                    maxLines: 1,
+                    style: AppTextStyles.headlineMd
+                        .copyWith(color: NeuColors.onSurface),
+                  ),
+                ),
               ),
             ),
+            const SizedBox(width: 8),
+            arrow(Icons.chevron_right, 'Next $unit', 1),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              ChoicePills(
+                options: {
+                  for (final view in CalendarView.values) view: view.label
+                },
+                selected: _view,
+                onChanged: _changeView,
+              ),
+              if (!_showsToday)
+                TextButton(
+                  onPressed: () => _goTo(_view.pageOf(DateTime.now())),
+                  child: const Text('Today'),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _days(List<CalendarEvent> events) => NeuCard(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+        // The days keep their size, so their numbers can't grow without end.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.4,
+          child: Column(
+            children: [
+              ExcludeSemantics(
+                child: Row(
+                  children: [
+                    for (final weekday in weekOrder)
+                      Expanded(
+                        child: Text(
+                          weekdayNames[weekday - 1].substring(0, 3),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          style: AppTextStyles.labelCaps
+                              .copyWith(color: NeuColors.onSurfaceVariant),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              AnimatedContainer(
+                duration: Motion.of(context, Motion.open),
+                curve: Motion.curve,
+                height: _view.rows(_page) * dayHeight,
+                child: DayPages(
+                  key: ValueKey(_view),
+                  view: _view,
+                  page: _page,
+                  onPage: _goTo,
+                  events: events,
+                  selected: _selected,
+                  onTap: _tapDay,
+                ),
+              ),
+            ],
           ),
         ),
       );
-    }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          for (var i = 0; i < list.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            _buildEventCard(ref, list[i], selectedDay),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget _list(List<CalendarEvent> events) {
+    final now = DateTime.now();
+    final selected = _selected;
+    final major = selected != null
+        ? null
+        : upcomingEvents([
+            for (final event in events)
+              if (event.isMajor) event
+          ], now, 1)
+            .where((next) => !next.start
+                .isAfter(DateTime(now.year + 1, now.month, now.day, 23, 59)))
+            .firstOrNull;
+    final shown = selected != null
+        ? eventsOnDay(events, selected)
+        : upcomingEvents([
+            for (final event in events)
+              if (event.id != major?.event.id) event
+          ], now, _upcomingShown);
 
-  Widget _buildEventCard(WidgetRef ref, CalendarEvent event, DateTime? selectedDay) {
-    // Major events keep the tertiary accent; otherwise the creator's color.
-    final accent = event.isMajor ? NeuColors.tertiaryContainer : _eventColor(event);
-    final dayText = event.startAt.toLocal().day.toString();
-    final subtitle = event.allDay
-        ? 'All day${event.location != null && event.location!.isNotEmpty ? ' • ${event.location}' : ''}'
-        : '${_formatTime(event.startAt.toLocal())}'
-            '${event.endAt != null ? ' – ${_formatTime(event.endAt!.toLocal())}' : ''}'
-            '${event.location != null && event.location!.isNotEmpty ? ' • ${event.location}' : ''}';
-
-    return NeuCard(
-      padding: const EdgeInsets.all(16),
-      onTap: () => _openEventForm(ref, event),
-      child: Row(
-        children: [
-          NeuWell(
-            borderRadius: 9999,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  dayText,
-                  style: AppTextStyles.headlineMd.copyWith(
-                    color: event.isMajor ? NeuColors.tertiary : accent,
-                  ),
-                ),
-              ),
+    return SliverMainAxisGroup(
+      slivers: [
+        if (major != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: ComingUpCard(major, onTap: () => _openForm(major.event)),
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (event.isMajor)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Icon(
-                          Icons.star_rounded,
-                          color: NeuColors.tertiary,
-                          size: 16,
-                        ),
-                      ),
-                    if (event.hasReminder)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Icon(
-                          Icons.notifications_active_outlined,
-                          color: NeuColors.onSurfaceVariant,
-                          size: 14,
-                        ),
-                      ),
-                    Expanded(
-                      child: Text(
-                        event.title,
-                        style: AppTextStyles.headlineSm.copyWith(
-                          color: NeuColors.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: AppTextStyles.bodyMd.copyWith(
-                    color: NeuColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+        if (shown.isNotEmpty || major == null)
+          SliverToBoxAdapter(
+            child: SectionTitle(
+                selected == null ? 'Upcoming' : formatFullDay(selected)),
+          ),
+        SliverItems(
+          // Another day is another list, which has nothing to open or close.
+          key: ValueKey(selected),
+          items: shown,
+          idOf: (occurrence) => '${occurrence.event.id} ${occurrence.start}',
+          itemBuilder: (_, occurrence) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: EventCard(
+              occurrence,
+              showDate: selected == null,
+              onTap: () => _openForm(occurrence.event),
             ),
           ),
-          if (event.isExported)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Icon(
-                Icons.cloud_done_outlined,
-                color: NeuColors.onSurfaceVariant,
-                size: 18,
-              ),
+        ),
+        if (shown.isEmpty && major == null)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.event_outlined,
+              text: selected == null
+                  ? 'Nothing planned yet.'
+                  : 'Nothing planned for this day.',
+              action: 'Add an event',
+              onAction: _openForm,
             ),
-        ],
-      ),
+          ),
+      ],
     );
-  }
-
-  List<Color> _dotColors(List<CalendarEvent> dayEvents) {
-    if (dayEvents.isEmpty) return const [];
-    // Major events always stand out in the tertiary accent.
-    if (dayEvents.any((e) => e.isMajor)) {
-      return [NeuColors.tertiaryContainer];
-    }
-    // Otherwise show the color of each event's creator, like the chat bubbles.
-    final colors = dayEvents.map(_eventColor).toSet().toList();
-    return colors.length > 3 ? colors.take(3).toList() : colors;
-  }
-
-  /// The creator's favorite color (same token used for chat bubbles), falling
-  /// back to the primary accent when unavailable.
-  Color _eventColor(CalendarEvent event) {
-    final me = ref.watch(currentUserProvider);
-    final partner = ref.watch(currentPartnerProvider);
-    final user = me?.id == event.createdBy
-        ? me
-        : (partner?.id == event.createdBy ? partner : null);
-    final hex = user?.favoriteColor?.replaceFirst('#', '');
-    if (hex != null && hex.length == 6) {
-      try {
-        return Color(int.parse('FF$hex', radix: 16));
-      } catch (_) {
-        // Fall through to the default accent on a malformed value.
-      }
-    }
-    return NeuColors.primaryContainer;
-  }
-
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  int _daysInMonth(int year, int month) {
-    final firstNext = month == 12 ? DateTime(year + 1, 1, 1) : DateTime(year, month + 1, 1);
-    return firstNext.subtract(const Duration(days: 1)).day;
-  }
-
-  String _monthLabel(DateTime month) {
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
-    ];
-    return '${months[month.month - 1]} ${month.year}';
-  }
-
-  String _weekdayLabel(DateTime day) {
-    const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return labels[day.weekday % 7];
-  }
-
-  String _dayLabel(DateTime day) {
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
-    ];
-    const weekdays = [
-      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-    ];
-    return '${weekdays[day.weekday % 7]}, ${months[day.month - 1]} ${day.day}';
-  }
-
-  String _formatTime(DateTime t) {
-    final hour = t.hour == 0
-        ? 12
-        : (t.hour > 12 ? t.hour - 12 : t.hour);
-    final period = t.hour < 12 ? 'AM' : 'PM';
-    final minute = t.minute.toString().padLeft(2, '0');
-    return '$hour:$minute $period';
   }
 }

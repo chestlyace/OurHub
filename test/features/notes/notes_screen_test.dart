@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/app.dart';
 import 'package:ourhub/core/network/api_client_provider.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
+import 'package:ourhub/core/providers/navigation.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/notes/domain/note_page.dart';
 import 'package:ourhub/features/notes/presentation/note_editor.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
+import 'package:ourhub/shared/widgets/tick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/chat_overrides.dart';
@@ -46,7 +48,7 @@ void main() {
       ...chatOverrides(notes: server, onRealtime: (r) => realtime = r),
       apiClientProvider.overrideWithValue(FakeChatServer().dioFor(1)),
       appLockProvider.overrideWithValue(AppLock()..unlock()),
-      homeTabProvider.overrideWith((ref) => 1),
+      homeTabProvider.overrideWith((ref) => HomeTab.notes),
       coupleWithUserProvider.overrideWith((ref) async => CoupleWithUser(
             couple: Couple(
               id: 1,
@@ -171,7 +173,7 @@ void main() {
       await start(tester);
       expect(find.text('DUE SOON'), findsOneWidget);
       expect(find.text('Yesterday'), findsOneWidget);
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(Tick));
       await settle(tester);
       expect(tasks('a'), [('Visa', true)]);
       expect(find.text('DUE SOON'), findsNothing);

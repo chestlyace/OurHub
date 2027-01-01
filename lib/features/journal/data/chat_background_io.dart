@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/reminder_service.dart';
+import '../../news/data/background_news.dart';
+import '../../news/data/news_providers.dart' show newsSeenKey;
 import '../../notes/data/background_notes.dart';
 import '../../notes/data/notes_api.dart';
 import '../../notes/domain/note_reminders.dart';
@@ -101,6 +103,15 @@ class _ChatServiceHandler extends TaskHandler {
     ),
   );
 
+  static const _newsChannel = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'news',
+      'From your partner',
+      channelDescription:
+          'When your partner prays, adds an event or thinks of you',
+    ),
+  );
+
   final _notifications = FlutterLocalNotificationsPlugin();
   final _dio = createApiDio(onSessionExpired: () {});
   BackgroundChat? _chat;
@@ -154,6 +165,19 @@ class _ChatServiceHandler extends TaskHandler {
           body: body,
           notificationDetails: _notesChannel,
           payload: notePayload(alert.pageId),
+        ),
+      ),
+      news: BackgroundNews(
+        dio: _dio,
+        enabled: () async => (await _prefs()).getBool(newsKey) ?? true,
+        showsText: showsText,
+        lastSeen: () async => (await _prefs()).getInt(newsSeenKey(userId)),
+        show: (news, text) => _notifications.show(
+          id: newsNotificationId(news.id),
+          title: 'Twofold',
+          body: text,
+          notificationDetails: _newsChannel,
+          payload: news.tag,
         ),
       ),
       newest: prefs.getInt(newestKey),

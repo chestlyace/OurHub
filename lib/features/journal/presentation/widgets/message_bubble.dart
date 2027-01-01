@@ -7,7 +7,8 @@ import '../../data/chat_providers.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/describe.dart';
 import '../../domain/moods.dart';
-import '../chat_format.dart';
+import '../../../../shared/dates.dart';
+import '../../../../shared/widgets/avatar.dart';
 import 'chat_photos.dart';
 import 'emoji_text.dart';
 import 'voice_note.dart';
@@ -122,7 +123,7 @@ class MessageBubble extends ConsumerWidget {
           GestureDetector(
             onTap: onRetry,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               child: Text(
                 'Not sent. Tap to try again.\n$reason',
                 textAlign: TextAlign.end,

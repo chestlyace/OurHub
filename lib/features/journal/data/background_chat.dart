@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 
+import '../../news/data/background_news.dart';
 import '../../notes/data/background_notes.dart';
 import '../domain/chat_message.dart';
 import '../domain/describe.dart';
@@ -22,6 +23,7 @@ class BackgroundChat {
     required this.show,
     required this.clear,
     this.notes,
+    this.news,
     this.newest,
     this.onNewest,
     this.quietDelay = const Duration(seconds: 45),
@@ -39,6 +41,7 @@ class BackgroundChat {
   final Future<void> Function(String title, String body) show;
   final Future<void> Function() clear;
   final BackgroundNotes? notes;
+  final BackgroundNews? news;
 
   /// The last message this phone knew of, also before it was restarted.
   int? newest;
@@ -81,6 +84,7 @@ class BackgroundChat {
         case 'ready':
           await _catchUp();
           await notes?.catchUp();
+          await news?.catchUp();
         case 'entry':
           await _onEntry(message['entry'] as Json,
               quiet: message['quiet'] as bool? ?? false);
@@ -88,6 +92,9 @@ class BackgroundChat {
           await _onRead(Receipt.fromJson(message).readId);
         case 'note_alert':
           await notes?.receive(message['alert'] as Json,
+              quiet: message['quiet'] as bool? ?? false);
+        case 'news':
+          await news?.receive(message['item'] as Json,
               quiet: message['quiet'] as bool? ?? false);
       }
     } on DioException {

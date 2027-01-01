@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
+const _font = 'Inter';
 
 class NeuColors {
   static const surface = Color(0xFF131313);
@@ -38,6 +39,10 @@ class NeuColors {
   static const inverseOnSurface = Color(0xFF313030);
   static const shadowDark = Color(0xFF0a0a0a);
   static const shadowLight = Color(0xFF1c1c1c);
+
+  /// Lighter than the background, so the edge of a card can be seen.
+  static const card = Color(0xFF222222);
+  static const cardEdge = Color(0x12FFFFFF);
 }
 
 class NeuShadows {
@@ -101,51 +106,59 @@ BoxDecoration neuInvertedCircle({Color? color}) => BoxDecoration(
     );
 
 class AppTextStyles {
-  static TextStyle get display => GoogleFonts.inter(
+  static const display = TextStyle(
+        fontFamily: _font,
         fontSize: 34,
         fontWeight: FontWeight.w700,
         height: 41 / 34,
         letterSpacing: -0.02 * 34,
       );
 
-  static TextStyle get headlineLg => GoogleFonts.inter(
+  static const headlineLg = TextStyle(
+        fontFamily: _font,
         fontSize: 28,
         fontWeight: FontWeight.w700,
         height: 34 / 28,
         letterSpacing: -0.01 * 28,
       );
 
-  static TextStyle get headlineLgMobile => GoogleFonts.inter(
+  static const headlineLgMobile = TextStyle(
+        fontFamily: _font,
         fontSize: 24,
         fontWeight: FontWeight.w700,
         height: 30 / 24,
       );
 
-  static TextStyle get headlineMd => GoogleFonts.inter(
+  static const headlineMd = TextStyle(
+        fontFamily: _font,
         fontSize: 22,
         fontWeight: FontWeight.w600,
         height: 28 / 22,
       );
 
-  static TextStyle get headlineSm => GoogleFonts.inter(
+  static const headlineSm = TextStyle(
+        fontFamily: _font,
         fontSize: 17,
         fontWeight: FontWeight.w600,
         height: 22 / 17,
       );
 
-  static TextStyle get bodyLg => GoogleFonts.inter(
+  static const bodyLg = TextStyle(
+        fontFamily: _font,
         fontSize: 17,
         fontWeight: FontWeight.w400,
         height: 24 / 17,
       );
 
-  static TextStyle get bodyMd => GoogleFonts.inter(
+  static const bodyMd = TextStyle(
+        fontFamily: _font,
         fontSize: 15,
         fontWeight: FontWeight.w400,
         height: 20 / 15,
       );
 
-  static TextStyle get labelCaps => GoogleFonts.inter(
+  static const labelCaps = TextStyle(
+        fontFamily: _font,
         fontSize: 12,
         fontWeight: FontWeight.w600,
         height: 16 / 12,
@@ -191,7 +204,8 @@ class AppTheme {
           surfaceContainerHigh: NeuColors.surfaceContainerHigh,
           surfaceContainerHighest: NeuColors.surfaceContainerHighest,
         ),
-        textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).copyWith(
+        fontFamily: _font,
+        textTheme: ThemeData.dark().textTheme.apply(fontFamily: _font).copyWith(
           displayLarge: AppTextStyles.display.copyWith(color: NeuColors.onSurface),
           headlineLarge: AppTextStyles.headlineLg.copyWith(color: NeuColors.onSurface),
           headlineMedium: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface),
@@ -208,6 +222,43 @@ class AppTheme {
           iconTheme: const IconThemeData(color: NeuColors.onSurface),
         ),
         iconTheme: const IconThemeData(color: NeuColors.onSurfaceVariant),
+        // Dialogs look like the main button and the quiet ones beside it.
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: NeuColors.primary,
+            foregroundColor: NeuColors.onPrimary,
+            minimumSize: const Size(48, 48),
+            textStyle: AppTextStyles.bodyMd
+                .copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: NeuColors.primary,
+            minimumSize: const Size(48, 48),
+            textStyle: AppTextStyles.bodyMd,
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: NeuColors.surfaceContainerHigh,
+          titleTextStyle:
+              AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
+          contentTextStyle: AppTextStyles.bodyMd
+              .copyWith(color: NeuColors.onSurfaceVariant),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: NeuColors.surfaceContainerHighest,
+          contentTextStyle:
+              AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
+          actionTextColor: NeuColors.primary,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          // Otherwise a sheet is as wide as the browser window.
+          constraints: BoxConstraints(maxWidth: 640),
+        ),
         dividerColor: NeuColors.surfaceVariant.withValues(alpha: 0.5),
       );
 }

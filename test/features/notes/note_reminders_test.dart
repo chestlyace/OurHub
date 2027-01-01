@@ -175,7 +175,7 @@ void main() {
 
     Future<void> connect() async {
       realtime.open();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     }
 
     Future<void> receive(Map<String, dynamic> alert, {bool quiet = false}) {

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 
+import '../dates.dart';
+import 'pressable.dart';
+
+/// Chooses days of the week, kept as Monday 0 to Sunday 6.
 class NeuWeekdaySelector extends StatelessWidget {
   const NeuWeekdaySelector({
     super.key,
@@ -11,48 +15,55 @@ class NeuWeekdaySelector extends StatelessWidget {
   final List<int> selected;
   final ValueChanged<List<int>> onChanged;
 
-  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: List.generate(7, (i) {
-        final isActive = selected.contains(i);
-        return GestureDetector(
-          onTap: () {
-            final next = List<int>.from(selected);
-            if (isActive) {
-              next.remove(i);
-            } else {
-              next.add(i);
-              next.sort();
-            }
-            onChanged(next);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Seven buttons beside each other are too narrow to hit on most phones.
+        final width = box.maxWidth / (box.maxWidth >= 7 * 48 ? 7 : 4);
+        return Wrap(
+          children: [
+            for (final weekday in weekOrder)
+              SizedBox(width: width, child: _day(weekday - 1)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _day(int day) {
+    final name = weekdayNames[day];
+    final isActive = selected.contains(day);
+    return Pressable(
+      label: name,
+      selected: isActive,
+      onTap: () => onChanged(isActive
+          ? [for (final other in selected) if (other != day) other]
+          : ([...selected, day]..sort())),
+      child: Container(
+        height: 44,
+        margin: const EdgeInsets.all(3),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isActive
+              ? NeuColors.primaryContainer
+              : NeuColors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: isActive ? NeuShadows.extrudedSmall() : null,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            name.substring(0, 3),
+            style: AppTextStyles.bodyMd.copyWith(
               color: isActive
-                  ? NeuColors.primaryContainer
-                  : NeuColors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: isActive ? NeuShadows.extrudedSmall() : [],
-            ),
-            child: Center(
-              child: Text(
-                _labels[i],
-                style: AppTextStyles.bodyMd.copyWith(
-                  color: isActive ? NeuColors.onPrimary : NeuColors.onSurfaceVariant,
-                  fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
+                  ? NeuColors.onPrimaryContainer
+                  : NeuColors.onSurfaceVariant,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
-        );
-      }),
+        ),
+      ),
     );
   }
 }

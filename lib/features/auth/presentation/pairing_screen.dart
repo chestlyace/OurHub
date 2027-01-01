@@ -1,48 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import 'pairing_actions_card.dart';
+import '../../../shared/widgets/neu_button.dart';
+import 'sign_out.dart';
+import 'widgets/auth_page.dart';
 
-class PairingScreen extends StatelessWidget {
+/// For someone who is signed in but not part of a couple yet.
+class PairingScreen extends ConsumerWidget {
   const PairingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: NeuColors.background,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 24),
-              Text(
-                'Set up pairing',
-                style: TextStyle(
-                  color: NeuColors.onBackground,
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Choose how you want to connect with your partner.',
-                style: TextStyle(
-                  color: NeuColors.onSurfaceVariant,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 32),
-              PairingActionsCard(
-                onCreatePartnerCode: () => context.go('/onboarding/create'),
-                onEnterPairingCode: () => context.go('/onboarding/join'),
-              ),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AuthPage(
+      title: 'You and your partner',
+      text: 'One of you creates your couple and gets an invite code. '
+          'The other one joins with it.',
+      children: [
+        MainButton(
+          label: 'Create our couple',
+          onTap: () => context.go('/onboarding/create'),
+        ),
+        const SizedBox(height: 16),
+        NeuPillButton(
+          onTap: () => context.go('/onboarding/join'),
+          child: Text(
+            'I have an invite code',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface),
           ),
         ),
-      ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: () => logOut(context, ref),
+          child: const Text('Log out'),
+        ),
+      ],
     );
   }
 }

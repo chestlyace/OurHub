@@ -1,15 +1,12 @@
 // Keeps a copy of the app's own files, so it opens without a connection, and
 // shows what the server pushes. With a connection the files always come from
 // the network, so updates are never stale.
-const CACHE = 'twofold-app-v1';
+const CACHE = 'twofold-app-v2';
 const OFFLINE_PAGE = 'offline.html';
 // Loaded by a worker, which the page's own list doesn't include.
 const ALWAYS = [OFFLINE_PAGE, './', 'sqlite3.wasm', 'drift_worker.js'];
-// Fonts have a new address for every version.
-const FONTS = 'https://fonts.gstatic.com';
 
 const isApp = (url) => new URL(url).origin === self.location.origin;
-const isKept = (url) => isApp(url) || new URL(url).origin === FONTS;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,7 +32,7 @@ self.addEventListener('message', (event) => {
   if (!keep) return;
   event.waitUntil(
     caches.open(CACHE).then((cache) => Promise.all(
-      keep.filter((url) => isKept(url) && !url.endsWith('/sw.js')).map(async (url) => {
+      keep.filter((url) => isApp(url) && !url.endsWith('/sw.js')).map(async (url) => {
         if (!(await cache.match(url))) await cache.add(url).catch(() => {});
       }),
     )),
@@ -55,9 +52,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   // Never anything of the couple's, in case the server has the same address.
   if (request.method !== 'GET' || request.headers.has('Authorization')) return;
-  if (request.headers.has('Range') || !isKept(request.url)) return;
+  if (request.headers.has('Range') || !isApp(request.url)) return;
   event.respondWith((async () => {
-    if (!isApp(request.url)) return (await caches.match(request)) ?? fromNetwork(request);
     try {
       return await fromNetwork(request);
     } catch (error) {
@@ -85,11 +81,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const { tag } = event.notification;
-  // Like pageOfNotification() in lib/features/notes/domain/note_reminders.dart.
-  const page = /^(?:note|page|task)-([0-9a-f-]{36})/.exec(tag)?.[1];
   event.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window' });
-    if (!open) return self.clients.openWindow(page ? `./#/notes/page?id=${page}` : '.');
+    if (!open) return self.clients.openWindow(tag ? `./?open=${encodeURIComponent(tag)}` : '.');
     open.postMessage({ opened: tag });
     return open.focus();
   })());

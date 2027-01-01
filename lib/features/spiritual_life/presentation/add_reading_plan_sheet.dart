@@ -1,203 +1,240 @@
 import 'package:flutter/material.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/neu_well.dart';
-import 'package:ourhub/shared/widgets/save_button.dart';
-import '../domain/reading_plan.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AddReadingPlanSheet extends StatefulWidget {
-  const AddReadingPlanSheet({super.key, required this.onSubmit, this.initial});
+import '../../../shared/dates.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/neu_card.dart';
+import '../../../shared/widgets/save_button.dart';
+import '../data/spiritual_life_providers.dart';
+import '../data/spiritual_life_repository.dart';
+import '../domain/bible.dart';
+import '../domain/reading_plan.dart';
+import 'sheets.dart';
+import 'small_parts.dart';
+
+/// A new plan starts from a ready-made one or from nothing; either way
+/// everything can still be changed.
+class AddReadingPlanSheet extends ConsumerStatefulWidget {
+  const AddReadingPlanSheet({super.key, this.initial});
   final ReadingPlan? initial;
-  final Future<void> Function({
-    required String title,
-    required String sourceType,
-    required int totalChapters,
-    required DateTime startDate,
-    required DateTime endDate,
-  }) onSubmit;
 
   @override
-  State<AddReadingPlanSheet> createState() => _AddReadingPlanSheetState();
+  ConsumerState<AddReadingPlanSheet> createState() =>
+      _AddReadingPlanSheetState();
 }
 
-class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
-  late final _titleCtl = TextEditingController(text: widget.initial?.title);
-  late final _chaptersCtl =
+class _AddReadingPlanSheetState extends ConsumerState<AddReadingPlanSheet> {
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _chapters =
       TextEditingController(text: widget.initial?.totalChapters.toString());
   late String _sourceType = widget.initial?.sourceType ?? 'bible';
-  late DateTime _startDate = widget.initial?.startDate ?? DateUtils.dateOnly(DateTime.now());
-  late DateTime? _endDate = widget.initial?.endDate;
+  late int? _firstChapter = widget.initial?.firstChapter;
+  late DateTime _start = widget.initial?.startDate ?? dayOf(DateTime.now());
+  late DateTime? _end = widget.initial?.endDate;
 
-  bool get _isEditing => widget.initial != null;
+  /// How long the chosen ready-made plan takes.
+  int? _days;
+  late bool _choosing = widget.initial == null;
+
+  bool get _isBible => _sourceType == 'bible';
 
   @override
   void dispose() {
-    _titleCtl.dispose();
-    _chaptersCtl.dispose();
+    _title.dispose();
+    _chapters.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final chapters = int.tryParse(_chaptersCtl.text) ?? 0;
-    // Without a chosen end: a chapter a day, or a week until the count is known.
-    final end = _endDate ??
-        DateUtils.addDaysToDate(_startDate, chapters > 0 ? chapters - 1 : 6);
-    // Rounded, because a day is 23 or 25 hours long when the clocks change.
-    final days = (end.difference(_startDate).inHours / 24).round() + 1;
-    final perDay = chapters > 0 ? (chapters / days).toStringAsFixed(1) : null;
-    final canCreate = chapters > 0 && _titleCtl.text.trim().isNotEmpty;
+  void _useTemplate(PlanTemplate template) => setState(() {
+        _title.text = template.title;
+        _chapters.text = '${template.totalChapters}';
+        _sourceType = 'bible';
+        _firstChapter = template.firstChapter;
+        _days = template.days;
+        _end = null;
+        _choosing = false;
+      });
 
-    final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
-      child: NeuCard(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(_isEditing ? 'Edit Reading Plan' : 'New Reading Plan',
-                style:
-                    AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _titleCtl,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: 'Plan title (e.g., Gospel of John)',
-                hintStyle: AppTextStyles.bodyMd.copyWith(
-                  color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                ),
+  void _useBook(BibleBook book) => setState(() {
+        _firstChapter = firstChapterOf(book);
+        // The chapters of a plan that exists may have ticks and notes.
+        if (widget.initial != null) return;
+        final names = {'', for (final book in bibleBooks) book.name};
+        if (names.contains(_title.text.trim())) _title.text = book.name;
+        _chapters.text = '${book.chapters}';
+        _days = null;
+      });
+
+  @override
+  Widget build(BuildContext context) => _choosing ? _choices() : _form();
+
+  Widget _choices() {
+    Widget choice(String title, String details, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: NeuCard(
+            onTap: onTap,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: AppTextStyles.headlineSm
+                          .copyWith(color: NeuColors.onSurface)),
+                  Text(details,
+                      style: AppTextStyles.bodyMd
+                          .copyWith(color: NeuColors.onSurfaceVariant)),
+                ],
               ),
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-              onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: ['bible', 'book'].map((type) {
-                final isActive = _sourceType == type;
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _sourceType = type),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? NeuColors.primaryContainer
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: isActive
-                                ? NeuColors.primary
-                                : NeuColors.outlineVariant),
-                      ),
-                      child: Center(
-                        child: Text(
-                          type[0].toUpperCase() + type.substring(1),
-                          style: AppTextStyles.bodyMd.copyWith(
-                            color: isActive
-                                ? NeuColors.onPrimary
-                                : NeuColors.onSurfaceVariant,
-                            fontWeight:
-                                isActive ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _chaptersCtl,
-              decoration: InputDecoration(
-                hintText: 'Total chapters',
-                hintStyle: AppTextStyles.bodyMd.copyWith(
-                  color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _dateButton('Start', _startDate, (d) {
-                    setState(() {
-                      _startDate = d;
-                      if (_endDate?.isBefore(d) ?? false) _endDate = null;
-                    });
-                  }),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _dateButton(
-                      'End', end, (d) => setState(() => _endDate = d),
-                      first: _startDate),
-                ),
-              ],
-            ),
-            if (perDay != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                '$chapters chapters over $days days ($perDay/day)',
-                style:
-                    AppTextStyles.labelCaps.copyWith(color: NeuColors.onSurfaceVariant),
-              ),
-            ],
-            const SizedBox(height: 24),
-            SaveButton(
-              label: _isEditing ? 'Save Changes' : 'Create',
-              onSave: canCreate
-                  ? () => widget.onSubmit(
-                        title: _titleCtl.text.trim(),
-                        sourceType: _sourceType,
-                        totalChapters: chapters,
-                        startDate: _startDate,
-                        endDate: end,
-                      )
-                  : null,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+    return SheetBody(
+      title: 'New reading plan',
+      children: [
+        choice('Your own', 'Any book, at your own pace',
+            () => setState(() => _choosing = false)),
+        for (final template in planTemplates)
+          choice(
+            template.title,
+            '${template.totalChapters} chapters, ${template.days} days',
+            () => _useTemplate(template),
+          ),
+      ],
     );
   }
 
-  Widget _dateButton(String label, DateTime date, ValueChanged<DateTime> onPicked,
-      {DateTime? first}) {
-    return GestureDetector(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: date,
-          firstDate: first ?? DateTime(2000),
-          lastDate: DateTime(2100),
-        );
-        if (picked != null) onPicked(picked);
-      },
-      child: NeuWell(
-        borderRadius: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style:
-                    AppTextStyles.labelCaps.copyWith(color: NeuColors.onSurfaceVariant)),
-            const SizedBox(height: 4),
-            Text(
-              '${date.month}/${date.day}/${date.year}',
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-            ),
-          ],
+  Widget _form() {
+    final chapters = int.tryParse(_chapters.text) ?? 0;
+    // Without a chosen end: a chapter a day, or a week until we know how many.
+    final end = _end ??
+        DateUtils.addDaysToDate(
+            _start, (_days ?? (chapters > 0 ? chapters : 7)) - 1);
+    final days = daysUntil(end, now: _start) + 1;
+    final first = _isBible ? _firstChapter : null;
+    final last = first == null ? null : first + chapters - 1;
+    final tooFar = last != null && last > bibleChapters;
+    final canSave =
+        chapters > 0 && !tooFar && _title.text.trim().isNotEmpty;
+    final style = AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface);
+    return SheetBody(
+      title: widget.initial == null ? 'New reading plan' : 'Edit reading plan',
+      onBack: widget.initial == null
+          ? () => setState(() => _choosing = true)
+          : null,
+      children: [
+        Choice(
+          options: const {'bible': 'The Bible', 'book': 'Another book'},
+          value: _sourceType,
+          onChanged: (type) => setState(() => _sourceType = type),
         ),
-      ),
+        if (_isBible) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<BibleBook>(
+            key: ValueKey(_firstChapter),
+            initialValue: first == null ? null : bookAt(first),
+            isExpanded: true,
+            menuMaxHeight: 400,
+            dropdownColor: NeuColors.surfaceContainerHigh,
+            decoration: sheetField('Starts with'),
+            style: style,
+            items: [
+              for (final book in bibleBooks)
+                DropdownMenuItem(value: book, child: Text(book.name)),
+            ],
+            onChanged: (book) => _useBook(book!),
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: _title,
+          maxLength: 200,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: sheetField('Name of the plan'),
+          style: style,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _chapters,
+          decoration: sheetField('Number of chapters'),
+          style: style,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(4),
+          ],
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 16),
+        PickerField(
+          label: 'First day',
+          value: formatDate(_start),
+          onTap: () => _pickDate(_start, DateTime(2000), (day) {
+            _start = day;
+            if (_end?.isBefore(day) ?? false) _end = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        PickerField(
+          label: 'Last day',
+          value: formatDate(end),
+          onTap: () => _pickDate(end, _start, (day) => _end = day),
+        ),
+        if (chapters > 0) ...[
+          const SizedBox(height: 12),
+          Text(
+            tooFar
+                ? 'That goes past the end of the Bible.'
+                : [
+                    if (last != null)
+                      '${bibleChapter(first!)} to ${bibleChapter(last)}.',
+                    _pace(chapters, days),
+                  ].join(' '),
+            style: AppTextStyles.bodyMd.copyWith(
+                color: tooFar ? NeuColors.error : NeuColors.onSurfaceVariant),
+          ),
+        ],
+        const SizedBox(height: 24),
+        SaveButton(
+          label: widget.initial == null ? 'Create' : 'Save',
+          onSave: canSave
+              ? () => ref.read(readingPlansProvider.notifier).save(
+                    widget.initial?.id,
+                    ReadingPlanDraft(
+                      title: _title.text.trim(),
+                      sourceType: _sourceType,
+                      totalChapters: chapters,
+                      startDate: _start,
+                      endDate: end,
+                      firstChapter: first,
+                    ),
+                  )
+              : null,
+        ),
+      ],
     );
+  }
+
+  String _pace(int chapters, int days) {
+    final perDay = chapters / days;
+    if (perDay < 1) return '$chapters chapters in $days days.';
+    return switch (perDay.round()) {
+      1 => 'About a chapter a day.',
+      final count => 'About $count chapters a day.',
+    };
+  }
+
+  Future<void> _pickDate(
+      DateTime date, DateTime first, ValueChanged<DateTime> onPicked) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: first,
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => onPicked(picked));
   }
 }

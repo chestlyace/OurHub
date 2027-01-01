@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/confirm_delete.dart';
+import '../../../shared/widgets/confirm.dart';
 import '../data/notes_providers.dart';
 import '../domain/note_page.dart';
 import 'note_format.dart';

@@ -14,6 +14,7 @@ import '../../journal/data/chat_background.dart' show notesSeenKey;
 import '../../journal/data/chat_database.dart';
 import '../../journal/data/chat_store.dart' show ChatStore;
 import '../../journal/domain/chat_message.dart' show Attachment;
+import '../domain/note_edits.dart';
 import '../domain/note_page.dart';
 import 'notes_api.dart';
 import 'notes_store.dart';
@@ -142,6 +143,18 @@ class NotesSync {
   }
 
   // ---- Changing ----
+
+  Future<void> tick(NotePage page, NoteTask task, {required bool done}) =>
+      edit(page.id, rebase: (now) {
+        // The page may have changed since the task was drawn.
+        final same = tasksOf(now.content)
+            .where((t) => t.text == task.text && t.done != done)
+            .toList()
+          ..sort((a, b) => (a.offset - task.offset)
+              .abs()
+              .compareTo((b.offset - task.offset).abs()));
+        return same.isEmpty ? Delta() : setTicked(same.first, done: done);
+      });
 
   /// Returns as soon as the page is on this device.
   Future<String> create(Delta content, Json props) async {

@@ -11,7 +11,7 @@ import '../../../../shared/widgets/neu_button.dart';
 import '../../data/chat_providers.dart';
 import '../../data/chat_sync.dart';
 import '../../domain/chat_message.dart';
-import '../chat_format.dart';
+import '../../../../shared/dates.dart';
 
 typedef MessageBuilder = Widget Function(ChatMessage message, bool highlighted);
 
@@ -412,22 +412,18 @@ class _ToNewest extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(chatUnreadProvider).valueOrNull ?? 0;
-    return Semantics(
-      button: true,
-      label: unread == 0 ? 'Go to the newest message' : '$unread new messages',
-      excludeSemantics: true,
-      child: Badge(
-        isLabelVisible: unread > 0,
-        label: Text('$unread'),
-        backgroundColor: NeuColors.primary,
-        textColor: NeuColors.onPrimary,
-        child: NeuButton(
-          onTap: onTap,
-          size: 44,
-          color: NeuColors.surfaceContainerHigh,
-          child: const Icon(Icons.keyboard_arrow_down,
-              color: NeuColors.onSurface),
-        ),
+    return Badge(
+      isLabelVisible: unread > 0,
+      label: ExcludeSemantics(child: Text('$unread')),
+      backgroundColor: NeuColors.primary,
+      textColor: NeuColors.onPrimary,
+      child: NeuButton(
+        onTap: onTap,
+        label:
+            unread == 0 ? 'Go to the newest message' : '$unread new messages',
+        color: NeuColors.surfaceContainerHigh,
+        child: const Icon(Icons.keyboard_arrow_down,
+            color: NeuColors.onSurface),
       ),
     );
   }

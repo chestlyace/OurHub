@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/error_message.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/try_save.dart';
-import '../../journal/presentation/chat_format.dart';
+import '../../../shared/dates.dart';
 import '../data/notes_api.dart';
 import '../data/notes_providers.dart';
 import '../domain/note_edits.dart';
