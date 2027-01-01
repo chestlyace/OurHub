@@ -25,6 +25,7 @@ services:
 
   server:
     <<: *service
+    image: twofold-server
     build: ..
     env_file: .env
     environment:
