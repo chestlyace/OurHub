@@ -200,6 +200,22 @@ async def test_leaving_the_couple_ends_the_live_connection(client, listener):
         await _hang_up((a, b), tasks)
 
 
+async def test_a_new_password_ends_the_live_connection(client, listener):
+    _, bob, a, b, tasks = await _pair(client, "password")
+    try:
+        await client.put(
+            "/auth/password",
+            json={"current_password": "password123", "new_password": "a-new-password"},
+            headers=_auth(bob),
+        )
+        assert b.close_code == 4001 and a.close_code is None
+        again = FakeSocket({"token": bob})
+        await live.ws_journal(again)
+        assert again.close_code == 4001
+    finally:
+        await _hang_up((a, b), tasks)
+
+
 async def test_a_connection_that_stops_answering_goes_offline(client, listener, monkeypatch):
     monkeypatch.setattr(live, "PING_INTERVAL", 0.05)
     monkeypatch.setattr(live, "PONG_TIMEOUT", 0.2)
@@ -312,3 +328,81 @@ async def test_someone_who_keeps_typing_hears_from_the_server(client, monkeypatc
         await asyncio.sleep(0.03)
     assert "ping" in socket.waiting()
     await _hang_up([socket], [task])
+
+
+# ---- Changes in other areas ----
+async def _areas(socket, wait=0.2):
+    """The areas that were announced, in order."""
+    await asyncio.sleep(wait)
+    messages = [socket.sent.get_nowait() for _ in range(socket.sent.qsize())]
+    assert all(set(m) == {"type", "area"} for m in messages if m["type"] == "changed")
+    return [m["area"] for m in messages if m["type"] == "changed"]
+
+
+async def test_changes_in_every_area_reach_all_devices_once(client, listener):
+    alice, bob, a, b, tasks = await _pair(client, "areas")
+    outsider = FakeSocket({"token": await _couple(client, "areas-other")})
+    tasks.append(asyncio.create_task(live.ws_journal(outsider)))
+    await outsider.next("presence")
+    headers = _auth(alice)
+
+    async def heard(method, path, expected, **body):
+        resp = await client.request(method, path, json=body or None, headers=headers)
+        assert resp.status_code < 300, resp.text
+        assert await _areas(a) == expected, path
+        assert await _areas(b, 0) == expected, path
+        return resp.json() if resp.content else None
+
+    try:
+        await _areas(a)
+        await _areas(b, 0)
+        event = await heard("POST", "/calendar", ["calendar"], title="E",
+                            start_at="2027-01-04T20:00:00Z")
+        await heard("PATCH", f"/calendar/{event['id']}", ["calendar"], repeat="daily")
+        await heard("DELETE", f"/calendar/{event['id']}", ["calendar"])
+
+        point = await heard("POST", "/prayer/points", ["prayer"], title="P")
+        await heard("PATCH", f"/prayer/points/{point['id']}", ["prayer"], done=True)
+        await heard("DELETE", f"/prayer/points/{point['id']}", ["prayer"])
+        sched = await heard("POST", "/prayer/schedules", ["prayer"], title="S", weekdays=[0],
+                            time="08:00")
+        url = f"/prayer/schedules/{sched['id']}"
+        await heard("POST", f"{url}/occurrences/2027-01-04/confirm", ["prayer"])
+        await heard("PATCH", url, ["prayer"], time="09:00")
+        await heard("DELETE", url, ["prayer"])
+
+        plan = await heard("POST", "/reading/plans", ["reading"], title="Bible",
+                           source_type="bible", total_chapters=1189, start_date="2027-01-01",
+                           end_date="2027-12-31")
+        url = f"/reading/plans/{plan['id']}"
+        await heard("POST", f"{url}/chapters/1/confirm", ["reading"])
+        await heard("PATCH", url, ["reading"], end_date="2028-12-31")
+        await heard("DELETE", url, ["reading"])
+
+        await heard("PUT", "/questions/today", ["question"], text="Mine")
+        await heard("PATCH", "/couples/me/profile", ["couple"], name="Al", favorite_color="#fff")
+        await heard("PATCH", "/couples/me/couple", ["couple"], accent_color="#000")
+        for path in ("/journal/entries", "/journal/entries"):
+            await heard("POST", path, [], text="Hi")
+        assert await _areas(outsider, 0) == []
+    finally:
+        await _hang_up((a, b, outsider), tasks)
+
+
+async def test_a_partner_joining_or_leaving_is_announced(client, listener):
+    alice, bob, a, b, tasks = await _pair(client, "come-and-go")
+    try:
+        await _areas(a)
+        await client.delete("/couples/me", headers=_auth(bob))
+        assert await _areas(a) == ["couple"]
+        code = (await client.get("/couples/me", headers=_auth(alice))).json()["couple"]["invite_code"]
+        await client.post(
+            "/couples/join", json={"invite_code": code, "name": "B"}, headers=_auth(bob)
+        )
+        assert await _areas(a) == ["couple"]
+        await client.delete("/couples/me", headers=_auth(bob))
+        await client.post("/prayer/points", json={"title": "P"}, headers=_auth(alice))
+        # The couple goes with everything in it.
+        assert (await client.delete("/couples/me", headers=_auth(alice))).status_code == 204
+    finally:
+        await _hang_up((a, b), tasks)

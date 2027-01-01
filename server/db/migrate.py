@@ -1,5 +1,6 @@
 import asyncpg
 
+from db.changes import CHANGES_SQL
 from db.notes import NOTES_SQL, copy_goals
 
 MIGRATION_SQL = """
@@ -303,6 +304,95 @@ CREATE TRIGGER journal_entry_notify
     FOR EACH ROW EXECUTE FUNCTION notify_journal_entry();
 """
 
+_MIGRATE_ACCOUNTS = """
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS recovery_hash TEXT,
+    -- Sessions from before are over.
+    ADD COLUMN IF NOT EXISTS sessions_from TIMESTAMPTZ;
+"""
+
+_MIGRATE_CALENDAR_REPEATS = """
+ALTER TABLE calendar_events
+    ADD COLUMN IF NOT EXISTS repeat TEXT
+        CHECK (repeat IN ('daily', 'weekly', 'monthly', 'yearly')),
+    ADD COLUMN IF NOT EXISTS repeat_until DATE;
+"""
+
+# -- prayer_schedules: since when its days and time are what they are now --
+_MIGRATE_SCHEDULES_COUNT_FROM = """
+ALTER TABLE prayer_schedules ADD COLUMN IF NOT EXISTS counts_from TIMESTAMPTZ;
+UPDATE prayer_schedules SET counts_from = created_at WHERE counts_from IS NULL;
+ALTER TABLE prayer_schedules
+    ALTER COLUMN counts_from SET DEFAULT NOW(),
+    ALTER COLUMN counts_from SET NOT NULL;
+"""
+
+_MIGRATE_READING_FIRST_CHAPTER = """
+ALTER TABLE reading_plans
+    ADD COLUMN IF NOT EXISTS first_chapter INT CHECK (first_chapter BETWEEN 1 AND 1189);
+"""
+
+# -- prayer_points: one tick per person and day. What was ticked before moves to the day both
+# had, or else to the day the point was made, and is cleared so that it moves only once. --
+_MIGRATE_POINT_DAYS = """
+ALTER TABLE prayer_points ADD COLUMN IF NOT EXISTS answered_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS prayer_point_days (
+    point_id BIGINT NOT NULL REFERENCES prayer_points(id) ON DELETE CASCADE,
+    user_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day      DATE NOT NULL,
+    PRIMARY KEY (point_id, day, user_id)
+);
+
+INSERT INTO prayer_point_days (point_id, user_id, day)
+    SELECT p.id, ticked.user_id,
+        (COALESCE(p.done_at, p.created_at) AT TIME ZONE c.timezone)::date
+    FROM prayer_points p JOIN couples c ON c.id = p.couple_id
+    CROSS JOIN LATERAL (
+        SELECT p.a_user_id AS user_id WHERE p.a_done
+        UNION SELECT p.b_user_id WHERE p.b_done
+        -- From before each partner had their own tick.
+        UNION SELECT MIN(m.user_id) FROM couple_members m
+            WHERE m.couple_id = p.couple_id AND p.done AND p.a_user_id IS NULL
+    ) ticked
+    WHERE ticked.user_id IS NOT NULL
+    ON CONFLICT DO NOTHING;
+UPDATE prayer_points SET done = FALSE, a_done = FALSE, b_done = FALSE, done_at = NULL
+    WHERE done OR a_done OR b_done OR done_at IS NOT NULL;
+"""
+
+_MIGRATE_QUESTIONS_AND_NEWS = """
+ALTER TABLE push_subscriptions
+    ADD COLUMN IF NOT EXISTS news BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS prompts BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE TABLE IF NOT EXISTS daily_answers (
+    couple_id  BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    day        DATE NOT NULL,
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question   TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (couple_id, day, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS news (
+    id         BIGSERIAL PRIMARY KEY,
+    couple_id  BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    author_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,
+    -- What follows the author's name.
+    text       TEXT NOT NULL,
+    tag        TEXT NOT NULL,
+    -- What is told only once, so undoing and repeating something isn't news again.
+    once       TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (couple_id, author_id, once)
+);
+CREATE INDEX IF NOT EXISTS idx_news_couple ON news(couple_id, id);
+"""
+
 # -- partner slots: rows made before the second partner joined name one user twice --
 _REPAIR_PARTNER_SLOTS = """
 CREATE TEMP TABLE pairs AS
@@ -332,22 +422,10 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_REPAIR_PARTNER_SLOTS)
         await conn.execute(NOTES_SQL)
         await copy_goals(conn)
-
-        # Backfill prayer_points partner columns from couple_members
-        await conn.execute("""
-            UPDATE prayer_points pp
-            SET a_user_id = cm_a.user_id,
-                b_user_id = cm_b.user_id,
-                a_done = pp.done,
-                b_done = FALSE
-            FROM couple_members cm_a, couple_members cm_b
-            WHERE pp.couple_id = cm_a.couple_id
-              AND pp.couple_id = cm_b.couple_id
-              AND cm_a.user_id < cm_b.user_id
-              AND cm_b.user_id = (
-                  SELECT user_id FROM couple_members
-                  WHERE couple_id = pp.couple_id AND user_id != cm_a.user_id
-                  ORDER BY user_id ASC LIMIT 1
-              )
-              AND pp.a_user_id IS NULL;
-        """)
+        await conn.execute(_MIGRATE_ACCOUNTS)
+        await conn.execute(_MIGRATE_CALENDAR_REPEATS)
+        await conn.execute(_MIGRATE_SCHEDULES_COUNT_FROM)
+        await conn.execute(_MIGRATE_READING_FIRST_CHAPTER)
+        await conn.execute(_MIGRATE_POINT_DAYS)
+        await conn.execute(_MIGRATE_QUESTIONS_AND_NEWS)
+        await conn.execute(CHANGES_SQL)

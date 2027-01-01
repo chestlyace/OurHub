@@ -27,6 +27,10 @@ IDLE_PING_INTERVAL = 240
 PONG_TIMEOUT = 15
 CLOSE_TIMEOUT = 5
 
+# Codes for closing a connection.
+TOKEN_REFUSED = 4001
+NO_COUPLE = 4004
+
 
 @dataclass(eq=False)
 class Connection:
@@ -36,6 +40,7 @@ class Connection:
     active: bool = False
     # The note this person is in, and their cursor there.
     note: dict | None = None
+    heard_at: float = 0
     outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
 
 
@@ -50,12 +55,16 @@ def broadcast(couple_id: int, message: dict, except_user: int | None = None) -> 
             connection.outbox.put_nowait(message)
 
 
+def active_connections(couple_id: int, user_id: int) -> list[Connection]:
+    return [c for c in connections.get(couple_id, ()) if c.active and c.user_id == user_id]
+
+
 def is_active(couple_id: int, user_id: int) -> bool:
-    return any(c.active and c.user_id == user_id for c in connections.get(couple_id, ()))
+    return bool(active_connections(couple_id, user_id))
 
 
-def disconnect_user(user_id: int) -> None:
-    """For someone leaving their couple, whose messages they may no longer receive.
+def disconnect_user(user_id: int, code: int = NO_COUPLE) -> None:
+    """For someone who may no longer receive the messages of their couple.
 
     Closing waits for the other side, which may be a phone without a network.
     """
@@ -64,16 +73,14 @@ def disconnect_user(user_id: int) -> None:
             if connection.user_id == user_id:
                 _set_note(couple_id, connection, None)
                 _forget(couple_id, connection)
-                task = asyncio.create_task(_close(connection.websocket))
+                task = asyncio.create_task(_close(connection.websocket, code))
                 _closing.add(task)
                 task.add_done_callback(_closing.discard)
 
 
-async def _close(websocket: WebSocket) -> None:
+async def _close(websocket: WebSocket, code: int) -> None:
     with contextlib.suppress(RuntimeError, TimeoutError):  # Already closed, or no answer.
-        await asyncio.wait_for(
-            websocket.close(code=4004, reason="Not part of a couple"), CLOSE_TIMEOUT
-        )
+        await asyncio.wait_for(websocket.close(code=code), CLOSE_TIMEOUT)
 
 
 def _forget(couple_id: int, connection: Connection) -> None:
@@ -102,8 +109,13 @@ async def _announce_changes(changes: asyncio.Queue) -> None:
                 connection.outbox.put_nowait({"type": "entry", "entry": body, "quiet": quiet})
 
 
+def _announce_area(_connection, _pid, _channel, payload: str) -> None:
+    change = json.loads(payload)
+    broadcast(change["couple_id"], {"type": "changed", "area": change["area"]})
+
+
 async def run_listener(dsn: str) -> None:
-    """Passes changed entries on to every open connection, over one database connection.
+    """Passes changes on to every open connection, over one database connection.
 
     It is not from the pool: that would leave fewer for requests.
     """
@@ -118,6 +130,7 @@ async def run_listener(dsn: str) -> None:
             await conn.add_listener(
                 "journal_entry", lambda _c, _pid, _ch, payload: changes.put_nowait(payload)
             )
+            await conn.add_listener("couple_change", _announce_area)
             listening.set()
             # Apps then ask for what changed while nobody was listening.
             for couple_id in connections:
@@ -221,20 +234,20 @@ async def ws_journal(websocket: WebSocket) -> None:
     try:
         session = await _authenticate(websocket)
         if session is None:
-            await websocket.close(code=4001, reason="Invalid token")
+            await websocket.close(code=TOKEN_REFUSED, reason="Invalid token")
             return
         user_id, expires_at = session
         membership = "SELECT couple_id FROM couple_members WHERE user_id = $1"
         couple_id = await database.pool.fetchval(membership, user_id)
         if couple_id is None:
-            await websocket.close(code=4004, reason="Not part of a couple")
+            await websocket.close(code=NO_COUPLE, reason="Not part of a couple")
             return
         connection = Connection(websocket, user_id)
         connection.outbox.put_nowait({"type": "ready"})
         connections[couple_id].add(connection)
         # They may have left before disconnect_user could find this connection.
         if await database.pool.fetchval(membership, user_id) != couple_id:
-            await websocket.close(code=4004, reason="Not part of a couple")
+            await websocket.close(code=NO_COUPLE, reason="Not part of a couple")
             return
         connection.outbox.put_nowait(await _partner_presence(couple_id, user_id))
         for partner in {c.user_id for c in connections[couple_id] if c.note} - {user_id}:
@@ -252,7 +265,7 @@ async def ws_journal(websocket: WebSocket) -> None:
             except TimeoutError:
                 if time.time() >= expires_at:
                     # The app renews its token and connects again.
-                    await websocket.close(code=4001, reason="Token expired")
+                    await websocket.close(code=TOKEN_REFUSED, reason="Token expired")
                     return
                 if asked:
                     # Cut off without notice, as when a phone loses its network.
@@ -265,6 +278,7 @@ async def ws_journal(websocket: WebSocket) -> None:
             except ValueError:
                 continue
             asked = False
+            connection.heard_at = time.monotonic()
             # Someone who keeps typing also needs to hear from the server.
             if time.monotonic() - asked_at > interval:
                 connection.outbox.put_nowait({"type": "ping"})

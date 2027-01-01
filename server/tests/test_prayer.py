@@ -60,7 +60,8 @@ async def test_list_and_toggle_prayer_point(client):
     assert patched.status_code == 200
     assert patched.json()["a_done"] is True
     assert patched.json()["done"] is False  # b_done still unset
-    assert patched.json()["done_at"] is None  # only set when both partners done
+    assert patched.json()["days_prayed"] == 1
+    assert patched.json()["answered_at"] is None
 
 
 async def test_delete_prayer_point(client):
@@ -416,10 +417,10 @@ async def test_prayer_is_due_in_the_couples_time_zone(client):
         ("2026-01-05", "2026-01-05T14:00:00+00:00"),
         ("2026-07-06", "2026-07-06T13:00:00+00:00"),
     ):
+        confirmed = (await client.post(f"{base}/{day}/confirm", headers=_auth(token))).json()
         listed = (
             await client.get(base, params={"from": day, "to": day}, headers=_auth(token))
         ).json()["occurrences"][0]
-        confirmed = (await client.post(f"{base}/{day}/confirm", headers=_auth(token))).json()
         assert listed["due_at"] == confirmed["due_at"] == due
 
 

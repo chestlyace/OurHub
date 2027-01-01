@@ -55,10 +55,13 @@ async def clean_tables(db: asyncpg.Connection):
     yield
     await db.execute("DELETE FROM push_deliveries")
     await db.execute("DELETE FROM push_subscriptions")
+    await db.execute("DELETE FROM news")
+    await db.execute("DELETE FROM daily_answers")
     await db.execute("DELETE FROM reading_chapters")
     await db.execute("DELETE FROM reading_plans")
     await db.execute("DELETE FROM prayer_confirmations")
     await db.execute("DELETE FROM prayer_schedules")
+    await db.execute("DELETE FROM prayer_point_days")
     await db.execute("DELETE FROM prayer_points")
     await db.execute("DELETE FROM journal_reactions")
     await db.execute("DELETE FROM journal_reads")

@@ -5,16 +5,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from auth.router import auth_router
+from auth.security import load_ended_sessions
 from calendars.router import calendar_router
 from couples.router import couples_router
 from journal.live import run_listener, ws_journal
 from journal.media import run_purge
 from journal.router import journal_router
+from news.router import news_router
 from notes.cleanup import run_cleanup
 from notes.router import notes_router
 from prayer.router import prayer_router
 from push.reminders import run_reminders
 from push.router import push_router
+from questions.router import questions_router
 from reading.router import reading_router
 from config import settings
 from database import init_pool, close_pool
@@ -25,6 +28,7 @@ from db.migrate import run_migrations
 async def lifespan(app: FastAPI):
     pool = await init_pool()
     await run_migrations(pool)
+    await load_ended_sessions(pool)
     tasks = [
         asyncio.create_task(run_listener(settings.database_url)),
         asyncio.create_task(run_cleanup(pool)),
@@ -52,8 +56,10 @@ app.include_router(auth_router)
 app.include_router(couples_router)
 app.include_router(calendar_router)
 app.include_router(journal_router)
+app.include_router(news_router)
 app.include_router(notes_router)
 app.include_router(prayer_router)
 app.include_router(push_router)
+app.include_router(questions_router)
 app.include_router(reading_router)
 app.websocket("/ws/journal")(ws_journal)
