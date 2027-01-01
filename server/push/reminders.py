@@ -9,11 +9,14 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
+from calendars.repeats import starts_between
 from push.send import send_push
+from questions.bank import question_of
 
 logger = logging.getLogger(__name__)
 
 READING_TIME = time(8)
+QUESTION_TIME = time(9)
 # After a restart or outage, reminders missed by up to this long are still sent.
 CATCH_UP = timedelta(minutes=5)
 
@@ -59,12 +62,15 @@ async def due_reminders(
     """Reminders firing after [since], up to and including [until].
 
     Note, prayer and reading times are wall-clock times, so they are read in
-    each browser's own timezone. The rules match the phone app's
-    LocalReminderService.
+    each browser's own timezone; repeating events keep their time in the
+    couple's. The rules match the phone app's LocalReminderService.
     """
     subscriptions = await db.fetch(
-        "SELECT s.id, s.endpoint, s.p256dh, s.auth, s.timezone, s.user_id, m.couple_id "
-        "FROM push_subscriptions s JOIN couple_members m ON m.user_id = s.user_id"
+        "SELECT s.id, s.endpoint, s.p256dh, s.auth, s.timezone, s.user_id, s.show_text, "
+        "s.prompts, m.couple_id, c.timezone AS couple_zone, "
+        "(SELECT COUNT(*) FROM couple_members WHERE couple_id = c.id) = 2 AS has_partner "
+        "FROM push_subscriptions s JOIN couple_members m ON m.user_id = s.user_id "
+        "JOIN couples c ON c.id = m.couple_id"
     )
     if not subscriptions:
         return []
@@ -72,12 +78,19 @@ async def due_reminders(
 
     events = await _by_couple(
         db,
-        "SELECT id, couple_id, title, location, "
-        "start_at - make_interval(mins => reminder_lead_minutes) AS fire_at "
+        "SELECT id, couple_id, title, location, start_at, repeat, repeat_until, "
+        "make_interval(mins => reminder_lead_minutes) AS lead "
         "FROM calendar_events WHERE couple_id = ANY($1) "
-        "AND start_at - make_interval(mins => reminder_lead_minutes) > $2 "
-        "AND start_at - make_interval(mins => reminder_lead_minutes) <= $3",
+        "AND start_at - make_interval(mins => reminder_lead_minutes) <= $3 "
+        "AND (repeat IS NOT NULL OR start_at - make_interval(mins => reminder_lead_minutes) > $2)",
         couples, since, until,
+    )
+    answers = await _by_couple(
+        db,
+        "SELECT couple_id, day, user_id, question FROM daily_answers "
+        "WHERE couple_id = ANY($1) AND day BETWEEN $2 AND $3",
+        # A day more on both sides, for couples in other timezones.
+        couples, since.date() - timedelta(days=1), until.date() + timedelta(days=1),
     )
     pages = await _by_couple(
         db,
@@ -115,23 +128,31 @@ async def due_reminders(
         tz = ZoneInfo(sub["timezone"])
         couple_id = sub["couple_id"]
 
-        def add(kind: str, item, body: str, fire_at: datetime) -> None:
+        def remind(tag: str, title: str, body: str, fire_at: datetime) -> None:
             if since < fire_at <= until:
                 due.append(DueReminder(
                     subscription_id=sub["id"],
                     endpoint=sub["endpoint"],
                     p256dh=sub["p256dh"],
                     auth=sub["auth"],
-                    tag=f"{kind}-{item['id']}",
-                    title=item["title"],
+                    tag=tag,
+                    title=title,
                     body=body,
                     fire_at=fire_at,
                 ))
 
+        def add(kind: str, item, body: str, fire_at: datetime) -> None:
+            remind(f"{kind}-{item['id']}", item["title"], body, fire_at)
+
         for event in events[couple_id]:
             title, location = event["title"], event["location"]
             body = f"{title} • {location}" if location else f"Coming up: {title}"
-            add("event", event, body, event["fire_at"])
+            lead = event["lead"]
+            for start in starts_between(
+                event["start_at"], event["repeat"], event["repeat_until"],
+                tz, since + lead, until + lead,
+            ):
+                add("event", event, body, start - lead)
 
         for day in {since.astimezone(tz).date(), until.astimezone(tz).date()}:
             def at(wall_time: time) -> datetime:
@@ -149,6 +170,20 @@ async def due_reminders(
             for plan in plans[couple_id]:
                 if plan["start_date"] <= day <= plan["end_date"]:
                     add("reading", plan, "Today's reading is due", at(READING_TIME))
+            if sub["prompts"] and sub["has_partner"]:
+                # The question belongs to the couple's day, which may differ from this browser's.
+                asked_on = at(QUESTION_TIME).astimezone(ZoneInfo(sub["couple_zone"])).date()
+                given = {
+                    a["user_id"]: a["question"] for a in answers[couple_id] if a["day"] == asked_on
+                }
+                if sub["user_id"] not in given:
+                    question = next(iter(given.values()), None) or question_of(couple_id, asked_on)
+                    remind(
+                        "question",
+                        "Question of the day",
+                        question if sub["show_text"] else "Today's question is ready",
+                        at(QUESTION_TIME),
+                    )
     return due
 
 

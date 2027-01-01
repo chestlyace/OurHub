@@ -7,8 +7,11 @@ import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../routing/app_lock.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/neu_button.dart';
 import '../data/auth_repository.dart';
 import 'login_screen.dart';
+import 'recovery_code_screen.dart';
+import 'widgets/auth_page.dart';
 
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
@@ -17,79 +20,44 @@ class AuthGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authStateProvider);
 
-    if (authState.isLoading) {
-      return const Scaffold(
-        backgroundColor: NeuColors.background,
-        body: Center(child: CircularProgressIndicator()),
+    // First of all, because whatever comes next would hide it for good.
+    if (ref.watch(newRecoveryCodeProvider) case final code?) {
+      return RecoveryCodeScreen(
+        code: code,
+        onSaved: () => ref.read(newRecoveryCodeProvider.notifier).state = null,
       );
     }
+    if (authState.isLoading) return const _Waiting();
+    if (!authState.isAuthenticated) return const LoginScreen();
 
-    if (!authState.isAuthenticated) {
-      return const LoginScreen();
-    }
-
-    final coupleWithUser = ref.watch(coupleWithUserProvider);
-
-    return coupleWithUser.when(
+    return ref.watch(coupleWithUserProvider).when(
       data: (data) {
         ref.read(appLockProvider).passGate();
-        if (data == null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            context.go('/pairing');
-          });
-          return const Scaffold(
-            backgroundColor: NeuColors.background,
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          context.go('/pin-lock');
+          if (context.mounted) {
+            context.go(data == null ? '/pairing' : '/pin-lock');
+          }
         });
-        return const Scaffold(
-          backgroundColor: NeuColors.background,
-          body: Center(child: CircularProgressIndicator()),
-        );
+        return const _Waiting();
       },
-      loading: () => const Scaffold(
-        backgroundColor: NeuColors.background,
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () => const _Waiting(),
       error: (error, stackTrace) {
         debugPrint('$error');
         debugPrintStack(stackTrace: stackTrace);
         if (error is DioException && error.response?.statusCode == 401) {
           WidgetsBinding.instance
               .addPostFrameCallback((_) => _signOut(ref));
-          return const Scaffold(
-            backgroundColor: NeuColors.background,
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const _Waiting();
         }
-        return Scaffold(
-          backgroundColor: NeuColors.background,
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  "Can't reach Twofold",
-                  style: AppTextStyles.headlineSm
-                      .copyWith(color: NeuColors.onSurface),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Check your connection and try again.',
-                  style: AppTextStyles.bodyMd
-                      .copyWith(color: NeuColors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: () => ref.invalidate(coupleWithUserProvider),
-                  child: const Text('Try again'),
-                ),
-              ],
+        return AuthPage(
+          title: "Can't reach Twofold",
+          text: 'Check your connection and try again.',
+          children: [
+            MainButton(
+              label: 'Try again',
+              onTap: () => ref.invalidate(coupleWithUserProvider),
             ),
-          ),
+          ],
         );
       },
     );
@@ -101,4 +69,15 @@ class AuthGate extends ConsumerWidget {
     ref.invalidate(coupleWithUserProvider);
     await auth.refresh();
   }
+}
+
+class _Waiting extends StatelessWidget {
+  const _Waiting();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        backgroundColor: NeuColors.background,
+        body: Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Loading')),
+      );
 }

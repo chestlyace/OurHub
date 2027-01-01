@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/save_button.dart';
+
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/save_button.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/prayer_point.dart';
+import 'sheets.dart';
 
 class AddPrayerPointSheet extends ConsumerStatefulWidget {
   const AddPrayerPointSheet({super.key, this.initial});
@@ -16,74 +17,57 @@ class AddPrayerPointSheet extends ConsumerStatefulWidget {
 }
 
 class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
-  late final _controller = TextEditingController(text: widget.initial?.title);
-  late final _noteController = TextEditingController(text: widget.initial?.note);
-
-  bool get _isEditing => widget.initial != null;
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _note = TextEditingController(text: widget.initial?.note);
 
   @override
   void dispose() {
-    _controller.dispose();
-    _noteController.dispose();
+    _title.dispose();
+    _note.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() {
+    final notifier = ref.read(prayerPointsProvider.notifier);
+    final title = _title.text.trim();
+    final note = _note.text.trim();
+    return switch (widget.initial) {
+      null => notifier.add(title, note: note),
+      final point => notifier.update(point.id, title: title, note: note),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _controller.text.trim();
-    final notifier = ref.read(prayerPointsProvider.notifier);
-    final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
-      child: NeuCard(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(_isEditing ? 'Edit Intention' : 'Add Intention',
-                style:
-                    AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'What to pray for?',
-                hintStyle: AppTextStyles.bodyMd.copyWith(
-                  color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-            ),
-            if (_isEditing) ...[
-              const SizedBox(height: 16),
-              TextField(
-                controller: _noteController,
-                decoration: InputDecoration(
-                  hintText: 'Notes (optional)',
-                  hintStyle: AppTextStyles.bodyMd.copyWith(
-                    color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-                ),
-                style:
-                    AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-              ),
-            ],
-            const SizedBox(height: 24),
-            SaveButton(
-              label: _isEditing ? 'Save' : 'Add',
-              onSave: title.isEmpty
-                  ? null
-                  : () => _isEditing
-                      ? notifier.update(widget.initial!.id,
-                          title: title, note: _noteController.text)
-                      : notifier.add(title),
-            ),
-          ],
+    final isNew = widget.initial == null;
+    final style = AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface);
+    return SheetBody(
+      title: isNew ? 'New prayer point' : 'Edit prayer point',
+      children: [
+        TextField(
+          controller: _title,
+          autofocus: isNew,
+          maxLength: 200,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+          decoration: sheetField('What to pray for'),
+          style: style,
         ),
-      ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _note,
+          minLines: 1,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: sheetField('Notes (optional)'),
+          style: style,
+        ),
+        const SizedBox(height: 24),
+        SaveButton(
+          label: isNew ? 'Add' : 'Save',
+          onSave: _title.text.trim().isEmpty ? null : _save,
+        ),
+      ],
     );
   }
 }

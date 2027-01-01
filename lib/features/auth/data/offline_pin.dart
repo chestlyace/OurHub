@@ -34,6 +34,14 @@ class OfflinePin {
     );
   }
 
+  /// Whether this person has entered the PIN on this device before.
+  Future<bool> get isKnown async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(_key);
+    return stored != null &&
+        (jsonDecode(stored) as Map)['user'] == prefs.getInt('user_id');
+  }
+
   Future<OfflinePinResult> check(String pin) async {
     final prefs = await SharedPreferences.getInstance();
     final stored = prefs.getString(_key);

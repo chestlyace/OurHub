@@ -22,14 +22,12 @@ class _SaveButtonState extends State<SaveButton> {
   String? _error;
 
   Future<void> _save() async {
-    final save = widget.onSave;
-    if (save == null || _saving) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await save();
+      await widget.onSave!();
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));
@@ -40,30 +38,23 @@ class _SaveButtonState extends State<SaveButton> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onSave != null && !_saving;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_error != null) ...[
-          Text(
-            _error!,
-            style: AppTextStyles.bodyMd.copyWith(color: NeuColors.error),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.error),
+            ),
           ),
           const SizedBox(height: 12),
         ],
-        NeuButton(
-          expanded: true,
-          circle: false,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          onTap: _save,
-          color: enabled ? NeuColors.primary : NeuColors.surfaceContainerHigh,
-          child: Text(
-            widget.label,
-            style: AppTextStyles.bodyMd.copyWith(
-              color: enabled ? NeuColors.onPrimary : NeuColors.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+        MainButton(
+          label: widget.label,
+          busy: _saving,
+          onTap: widget.onSave == null ? null : _save,
         ),
       ],
     );

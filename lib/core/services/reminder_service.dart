@@ -66,8 +66,32 @@ List<DateTime> readingReminderTimes(ReadingPlan plan, DateTime now) {
 /// How many tasks at a time get a reminder, for the same reason.
 const _maxTaskReminders = 20;
 
-// All reminders share one notification ID space. Those of the notes are simply
-// counted; each other type starts at an offset.
+/// And how many events.
+const maxEventReminders = 30;
+
+typedef EventReminder = ({CalendarEvent event, DateTime at});
+
+/// The next reminders of all [events], each time an event repeats having its
+/// own. The server's web push follows the same rules.
+List<EventReminder> eventReminders(List<CalendarEvent> events, DateTime now) {
+  final reminders = <EventReminder>[];
+  for (final event in events) {
+    final lead = event.reminderLeadMinutes;
+    if (lead == null) continue;
+    final before = Duration(minutes: lead);
+    reminders.addAll(event
+        .occurrences(
+            now.add(before), DateTime(now.year + 2, now.month, now.day))
+        .map((o) => (event: event, at: o.start.subtract(before)))
+        .where((reminder) => reminder.at.isAfter(now))
+        .take(maxEventReminders));
+  }
+  reminders.sort((a, b) => a.at.compareTo(b.at));
+  return reminders.take(maxEventReminders).toList();
+}
+
+// All reminders share one notification ID space. Those of the notes and the
+// events are simply counted; each type starts at an offset.
 const _eventIds = 1000000;
 const _prayerIds = 2000000;
 const _readingIds = 3000000;
@@ -82,7 +106,17 @@ const chatPayload = 'chat';
 /// Tasks and replies each have their own.
 int alertNotificationId(int rev) => _idsEnd - 1 - rev % 1000;
 
-int eventNotificationId(int eventId) => _eventIds + eventId;
+/// News from the partner too.
+int newsNotificationId(int newsId) => _idsEnd - 1001 - newsId % 1000;
+
+/// The daily question. What is scheduled for the reading plans ends before it.
+const questionNotificationId = _idsEnd - 3000;
+
+/// Not one that repeats: that would also come on a day that is answered already.
+const maxQuestionReminders = 14;
+const questionHour = 9;
+
+int eventNotificationId(int index) => _eventIds + index;
 int prayerNotificationId(int scheduleId, int weekday) =>
     _prayerIds + scheduleId * 7 + weekday;
 int readingNotificationId(int planId, int index) =>
@@ -104,6 +138,11 @@ const _prayerChannel = AndroidNotificationDetails(
   'prayer_reminders',
   'Prayer reminders',
   channelDescription: 'Reminders for your prayer schedule',
+);
+const _questionChannel = AndroidNotificationDetails(
+  'daily_question',
+  'Question of the day',
+  channelDescription: 'Each morning, a question for the two of you',
 );
 const _readingChannel = AndroidNotificationDetails(
   'reading_reminders',
@@ -181,33 +220,62 @@ class LocalReminderService {
         if (reminder.cadence == null && reminder.at.isAfter(now)) reminder,
     ]..sort((a, b) => a.at.compareTo(b.at));
     final wanted = [...pages, ...tasks.take(_maxTaskReminders)];
-    // One after the other, so an older list never overwrites a newer one.
-    return _notes = _notes.then((_) => _sync(0, _eventIds,
-        wanted.indexed.toList(), (item) => _scheduleNote(item.$1, item.$2)));
+    return _sync(0, _eventIds, wanted.indexed.toList(),
+        (item) => _scheduleNote(item.$1, item.$2));
   }
 
-  Future<void> _notes = Future.value();
-
   Future<void> syncEvents(List<CalendarEvent> events) =>
-      _sync(_eventIds, _prayerIds, events, scheduleForEvent);
+      _sync(
+          _eventIds,
+          _prayerIds,
+          eventReminders(events, DateTime.now()).indexed.toList(),
+          (item) => _scheduleEvent(item.$1, item.$2));
 
   Future<void> syncPrayerSchedules(List<PrayerSchedule> schedules) =>
-      _sync(_prayerIds, _readingIds, schedules, scheduleForPrayerSchedule);
+      _sync(_prayerIds, _readingIds, schedules, _schedulePrayer);
 
   Future<void> syncReadingPlans(List<ReadingPlan> plans) =>
-      _sync(_readingIds, _idsEnd, plans, scheduleForReadingPlan);
+      _sync(_readingIds, questionNotificationId, plans, _scheduleReading);
+
+  /// Reminds of the daily question from tomorrow on, or from today while
+  /// there is still something to answer. Not at all without [wanted].
+  Future<void> syncQuestion({required bool wanted, required bool answered}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, questionHour);
+    final first = answered || !today.isAfter(now) ? 1 : 0;
+    return _sync(
+      questionNotificationId,
+      questionNotificationId + maxQuestionReminders,
+      [if (wanted) for (var i = 0; i < maxQuestionReminders; i++) i],
+      (i) => _schedule(
+        id: questionNotificationId + i,
+        title: 'Question of the day',
+        body: "Today's question is ready",
+        at: DateTime(now.year, now.month, now.day + first + i, questionHour),
+        channel: _questionChannel,
+        payload: 'question',
+      ),
+    );
+  }
+
+  // One after the other, so an older list never overwrites a newer one.
+  Future<void> _work = Future.value();
 
   Future<void> _sync<T>(int firstId, int endId, List<T> items,
-      Future<void> Function(T) schedule) async {
-    if (!_initialized) return;
-    for (final pending in await _plugin.pendingNotificationRequests()) {
-      if (pending.id >= firstId && pending.id < endId) {
-        await _plugin.cancel(id: pending.id);
+      Future<void> Function(T) schedule) {
+    if (!_initialized) return Future.value();
+    return _work = _work.then((_) async {
+      for (final pending in await _plugin.pendingNotificationRequests()) {
+        if (pending.id >= firstId && pending.id < endId) {
+          await _plugin.cancel(id: pending.id);
+        }
       }
-    }
-    for (final item in items) {
-      await schedule(item);
-    }
+      for (final item in items) {
+        await schedule(item);
+      }
+    }).catchError((Object e) {
+      debugPrint('$e');
+    });
   }
 
   Future<void> _scheduleNote(int id, NoteReminder reminder) {
@@ -234,37 +302,22 @@ class LocalReminderService {
     );
   }
 
-  /// Schedules the one-shot reminder for [event] (start minus lead time), or
-  /// cancels it when there is none or its time has passed.
-  Future<void> scheduleForEvent(CalendarEvent event) async {
-    if (!_initialized) return;
-    await cancelForEvent(event.id);
-    final fireAt = event.reminderFireAt;
-    if (fireAt == null || !fireAt.isAfter(DateTime.now())) return;
-
-    await _schedule(
-      id: eventNotificationId(event.id),
+  Future<void> _scheduleEvent(int index, EventReminder reminder) {
+    final event = reminder.event;
+    return _schedule(
+      id: eventNotificationId(index),
       title: event.title,
       body: event.location == null || event.location!.isEmpty
           ? 'Coming up: ${event.title}'
           : '${event.title} • ${event.location}',
-      at: fireAt,
+      at: reminder.at,
       channel: _eventChannel,
+      payload: 'event-${event.id}',
     );
   }
 
-  Future<void> cancelForEvent(int eventId) async {
-    if (!_initialized) return;
-    await _plugin.cancel(id: eventNotificationId(eventId));
-  }
-
-  /// (Re)schedules the weekly notifications for [schedule], or cancels them
-  /// when its reminder is off.
-  Future<void> scheduleForPrayerSchedule(PrayerSchedule schedule) async {
-    if (!_initialized) return;
-    await cancelForPrayerSchedule(schedule.id);
+  Future<void> _schedulePrayer(PrayerSchedule schedule) async {
     if (!schedule.reminderEnabled) return;
-
     final [hour, minute, ...] =
         schedule.time.split(':').map(int.parse).toList();
     for (final weekday in schedule.weekdays) {
@@ -276,24 +329,13 @@ class LocalReminderService {
         at: _nextWeekday(weekday + 1, hour, minute, DateTime.now()),
         channel: _prayerChannel,
         repeat: DateTimeComponents.dayOfWeekAndTime,
+        payload: 'prayer-${schedule.id}',
       );
     }
   }
 
-  Future<void> cancelForPrayerSchedule(int scheduleId) async {
-    if (!_initialized) return;
-    for (var weekday = 0; weekday < 7; weekday++) {
-      await _plugin.cancel(id: prayerNotificationId(scheduleId, weekday));
-    }
-  }
-
-  /// (Re)schedules the next daily notifications for [plan], or cancels them
-  /// when its reminder is off.
-  Future<void> scheduleForReadingPlan(ReadingPlan plan) async {
-    if (!_initialized) return;
-    await cancelForReadingPlan(plan.id);
+  Future<void> _scheduleReading(ReadingPlan plan) async {
     if (!plan.reminderEnabled) return;
-
     for (final (i, time)
         in readingReminderTimes(plan, DateTime.now()).indexed) {
       await _schedule(
@@ -302,14 +344,8 @@ class LocalReminderService {
         body: 'Today\'s reading is due',
         at: time,
         channel: _readingChannel,
+        payload: 'reading-${plan.id}',
       );
-    }
-  }
-
-  Future<void> cancelForReadingPlan(int planId) async {
-    if (!_initialized) return;
-    for (var i = 0; i < maxReadingReminders; i++) {
-      await _plugin.cancel(id: readingNotificationId(planId, i));
     }
   }
 

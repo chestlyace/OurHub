@@ -1,283 +1,126 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/confirm_delete.dart';
-import 'package:ourhub/shared/widgets/confirmation_row.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/neu_well.dart';
-import 'package:ourhub/shared/widgets/streak_badge.dart';
-import 'package:ourhub/shared/widgets/streak_calendar_sheet.dart';
-import 'package:ourhub/shared/widgets/try_save.dart';
+
+import '../../../shared/widgets/loaded.dart';
+import '../../../shared/widgets/reveal.dart';
+import '../../../shared/widgets/streak_badge.dart';
+import '../../../shared/widgets/streak_calendar_sheet.dart';
 import '../data/spiritual_life_providers.dart';
 import '../data/spiritual_life_repository.dart';
 import '../domain/prayer_point.dart';
+import '../domain/prayer_schedule.dart';
 import 'add_prayer_point_sheet.dart';
 import 'add_prayer_schedule_sheet.dart';
+import 'prayer_point_card.dart';
 import 'prayer_schedule_card.dart';
+import 'sheets.dart';
+import 'small_parts.dart';
 
+/// Everything about prayer, as one sliver of a page.
 class PrayerTab extends ConsumerWidget {
-  const PrayerTab({super.key});
+  const PrayerTab({super.key, this.keyOf});
+
+  /// The key of something that a notification may open, such as `prayer-3`.
+  final Key Function(String item)? keyOf;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final points = ref.watch(prayerPointsProvider);
-    final schedules = ref.watch(prayerSchedulesProvider);
-    final streakAsync = ref.watch(prayerStreakProvider);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Prayer Points',
-              style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-          const SizedBox(height: 12),
-          points.when(
-            data: (list) => Column(
-              children: [
-                if (list.isEmpty)
-                  NeuWell(
-                    borderRadius: 32,
-                    padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.volunteer_activism_outlined,
-                          size: 40,
-                          color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No prayer points yet.\nAdd one to get started!',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.bodyMd.copyWith(
-                            color: NeuColors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  ...list.map((p) => _pointCard(context, ref, p)),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: () => _addPoint(context, ref),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Text('Add Intention', style: AppTextStyles.labelCaps),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            loading: () => const Center(child: CircularProgressIndicator(color: NeuColors.primary)),
-            error: (e, _) => const Text('Could not load points'),
+    final streak = ref.watch(prayerStreakProvider).valueOrNull;
+    void addPoint() => showSheet(context, const AddPrayerPointSheet());
+    void addSchedule() => showSheet(context, const AddPrayerScheduleSheet());
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: ListHeading(
+            key: keyOf?.call('points'),
+            title: 'Prayer points',
+            addLabel: 'Add prayer point',
+            onAdd: addPoint,
           ),
-          const SizedBox(height: 28),
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text('Prayer Schedules',
-                      style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              streakAsync.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (streak) => GestureDetector(
+        ),
+        SliverLoaded(
+          value: ref.watch(prayerPointsProvider),
+          failed: 'Couldn’t load your prayer points',
+          onRetry: () => ref.read(prayerPointsProvider.notifier).load(),
+          builder: (context, points) => _points(points, addPoint),
+        ),
+        SliverToBoxAdapter(
+          child: ListHeading(
+            title: 'Prayer times',
+            addLabel: 'Add prayer time',
+            onAdd: addSchedule,
+            streak: streak == null
+                ? null
+                : StreakBadge(
+                    count: streak.currentStreak,
                     onTap: () => StreakCalendarSheet.show(
                       context,
                       load: ref
                           .read(spiritualLifeRepositoryProvider)
                           .getPrayerStreakCalendar,
                     ),
-                    child: StreakBadge(count: streak.currentStreak),
                   ),
-              ),
-              const SizedBox(width: 12),
-              GestureDetector(
-                onTap: () => _addSchedule(context, ref),
-                child: Row(children: [
-                  const Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Text('New Schedule', style: AppTextStyles.labelCaps),
-                ]),
-              ),
-            ],
           ),
-          const SizedBox(height: 12),
-          schedules.when(
-            data: (list) {
-              if (list.isEmpty) {
-                return NeuWell(
-                  borderRadius: 32,
-                  padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.volunteer_activism_outlined,
-                        size: 40,
-                        color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No schedules yet.\nCreate one to build a prayer rhythm!',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.bodyMd.copyWith(
-                          color: NeuColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (final s in list)
-                    PrayerScheduleCard(key: ValueKey(s.id), schedule: s),
-                ],
-              );
-            },
-            loading: () => const Center(child: CircularProgressIndicator(color: NeuColors.primary)),
-            error: (e, _) => const Text('Could not load schedules'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _pointCard(BuildContext context, WidgetRef ref, PrayerPoint p) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: NeuCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.title,
-                          style: AppTextStyles.headlineSm
-                              .copyWith(color: NeuColors.onSurface)),
-                      if (p.note != null && p.note!.isNotEmpty)
-                        Text(p.note!,
-                            style: AppTextStyles.bodyMd
-                                .copyWith(color: NeuColors.onSurfaceVariant)),
-                      if (p.authorName != null)
-                        Text('Added by ${p.authorName}',
-                            style: AppTextStyles.bodyMd.copyWith(
-                                color: NeuColors.onSurfaceVariant, fontSize: 13)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.more_horiz,
-                      color: NeuColors.onSurface, size: 22),
-                  onPressed: () => _showPointMenu(context, ref, p),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ConfirmationRow(
-              mineDone: p.mineDone,
-              partnerDone: p.partnerDone,
-              onToggle: () => trySave(context,
-                  () => ref.read(prayerPointsProvider.notifier).toggle(p)),
-            ),
-          ],
         ),
-      ),
-    );
-  }
-
-  void _addPoint(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const AddPrayerPointSheet(),
-    );
-  }
-
-  void _editPoint(BuildContext context, PrayerPoint p) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => AddPrayerPointSheet(initial: p),
-    );
-  }
-
-  void _showPointMenu(BuildContext context, WidgetRef ref, PrayerPoint p) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: NeuColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_outlined,
-                    color: NeuColors.onSurface),
-                title: Text('Edit',
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: NeuColors.onSurface)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _editPoint(context, p);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline,
-                    color: Colors.redAccent),
-                title: Text('Delete',
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: Colors.redAccent)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _confirmDeletePoint(context, ref, p);
-                },
+        SliverLoaded(
+          value: ref.watch(prayerSchedulesProvider),
+          failed: 'Couldn’t load your prayer times',
+          onRetry: () => ref.read(prayerSchedulesProvider.notifier).load(),
+          skeletons: const [SkeletonCard(height: 200)],
+          builder: (context, schedules) => SliverMainAxisGroup(
+            slivers: [
+              if (schedules.isEmpty)
+                SliverToBoxAdapter(
+                  child: EmptyState(
+                    icon: Icons.schedule,
+                    text: 'When would you like to pray together?',
+                    action: 'Add a prayer time',
+                    onAction: addSchedule,
+                  ),
+                ),
+              SliverItems<PrayerSchedule>(
+                items: schedules,
+                idOf: (schedule) => schedule.id,
+                itemBuilder: (_, schedule) => PrayerScheduleCard(
+                  key: keyOf?.call('prayer-${schedule.id}'),
+                  schedule: schedule,
+                ),
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
-  Future<void> _confirmDeletePoint(
-      BuildContext context, WidgetRef ref, PrayerPoint p) async {
-    final confirmed = await confirmDelete(
-      context,
-      title: 'Delete intention?',
-      message: 'This will remove this prayer point for both of you.',
-    );
-    if (!confirmed || !context.mounted) return;
-    await trySave(
-        context, () => ref.read(prayerPointsProvider.notifier).remove(p.id));
-  }
-
-  void _addSchedule(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const AddPrayerScheduleSheet(),
+  Widget _points(List<PrayerPoint> points, VoidCallback onAdd) {
+    final open = [
+      for (final point in points)
+        if (point.answeredAt == null) point
+    ];
+    final answered = [
+      for (final point in points)
+        if (point.answeredAt != null) point
+    ]..sort((a, b) => b.answeredAt!.compareTo(a.answeredAt!));
+    return SliverMainAxisGroup(
+      slivers: [
+        if (open.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.volunteer_activism_outlined,
+              text: 'What would you like to pray for together?',
+              action: 'Add a prayer point',
+              onAction: onAdd,
+            ),
+          ),
+        SliverItems<PrayerPoint>(
+          items: open,
+          idOf: (point) => point.id,
+          itemBuilder: (_, point) => PrayerPointCard(point: point),
+        ),
+        if (answered.isNotEmpty)
+          SliverToBoxAdapter(child: AnsweredPrayers(points: answered)),
+      ],
     );
   }
 }

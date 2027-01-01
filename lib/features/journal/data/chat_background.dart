@@ -8,6 +8,8 @@ import 'chat_providers.dart';
 
 const showTextKey = 'notify_show_text';
 const notesKey = 'notify_notes';
+const newsKey = 'notify_news';
+const promptsKey = 'notify_prompts';
 
 /// Where the app notes the last change it had of the notes.
 String notesSeenKey(int userId) => 'notes_seen_$userId';
@@ -39,6 +41,8 @@ class ChatNotificationSettings {
   const ChatNotificationSettings({
     this.showText = false,
     this.notes = true,
+    this.news = true,
+    this.prompts = true,
     this.stayConnected = false,
     this.batterySaved = false,
   });
@@ -47,6 +51,12 @@ class ChatNotificationSettings {
 
   /// Tasks the user is given, and replies to their comments.
   final bool notes;
+
+  /// What the partner does in the other parts of the app.
+  final bool news;
+
+  /// The question of the day, each morning.
+  final bool prompts;
 
   /// False where it is not supported.
   final bool stayConnected;
@@ -95,6 +105,8 @@ class ChatNotifications extends StateNotifier<ChatNotificationSettings> {
     state = ChatNotificationSettings(
       showText: prefs.getBool(showTextKey) ?? false,
       notes: prefs.getBool(notesKey) ?? true,
+      news: prefs.getBool(newsKey) ?? true,
+      prompts: prefs.getBool(promptsKey) ?? true,
       stayConnected: stays,
       batterySaved: saved,
     );
@@ -103,6 +115,10 @@ class ChatNotifications extends StateNotifier<ChatNotificationSettings> {
   Future<void> setShowText(bool value) => _set(showTextKey, value);
 
   Future<void> setNotes(bool value) => _set(notesKey, value);
+
+  Future<void> setNews(bool value) => _set(newsKey, value);
+
+  Future<void> setPrompts(bool value) => _set(promptsKey, value);
 
   Future<void> setStayConnected(bool value) async {
     await _set(_stayConnectedKey, value);

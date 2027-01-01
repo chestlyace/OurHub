@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 
+import '../theme/card_shadow.dart';
+import 'pressable.dart';
+
 class NeuCard extends StatelessWidget {
   const NeuCard({
     super.key,
@@ -17,24 +20,22 @@ class NeuCard extends StatelessWidget {
   final EdgeInsetsGeometry? margin;
   final double borderRadius;
   final VoidCallback? onTap;
+
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final content = Container(
-      margin: margin,
-      padding: padding,
-      decoration: neuExtruded(radius: borderRadius, color: color),
-      child: child,
+    Widget card = CustomPaint(
+      painter: CardPainter(
+        radius: borderRadius,
+        color: color ?? NeuColors.card,
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      ),
+      child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
     );
-
     if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: content,
-      );
+      card = Pressable(onTap: onTap, radius: borderRadius, child: card);
     }
-    return content;
+    return margin == null ? card : Padding(padding: margin!, child: card);
   }
 }

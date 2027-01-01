@@ -1,21 +1,21 @@
 import hmac
-import secrets
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 import asyncpg
 
 from auth.attempts import AttemptLimiter
-from auth.security import get_current_user
+from auth.security import check_password, get_current_user, random_code
+from couples.leaving import INVITE_CODE_LENGTH, leave
 from couples.members import reassign_slots
 from database import get_db
-from journal import live, media
-from notes.cleanup import photos_of_couple
+from journal import live
 from models import (
     ChangePinRequest,
     CreateCoupleRequest,
     JoinCoupleRequest,
     CoupleResponse,
     CoupleWithUserResponse,
+    ResetPinRequest,
     UpdateCoupleRequest,
     UpdateProfileRequest,
     UserResponse,
@@ -28,12 +28,9 @@ COUPLE_COLUMNS = "id, invite_code, accent_color, created_at"
 MEMBER_COLUMNS = "user_id, couple_id, name, role, favorite_color"
 
 pin_limiter = AttemptLimiter()
-
-INVITE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-
-def _generate_invite_code() -> str:
-    return "".join(secrets.choice(INVITE_CHARS) for _ in range(6))
+join_limiter = AttemptLimiter()
+# New accounts are free, so guessing is limited by where it comes from too.
+join_address_limiter = AttemptLimiter(limit=30)
 
 
 def _row_to_couple_response(row) -> CoupleResponse:
@@ -42,14 +39,6 @@ def _row_to_couple_response(row) -> CoupleResponse:
         invite_code=row["invite_code"],
         accent_color=row["accent_color"],
         created_at=row["created_at"],
-    )
-
-
-async def _fetch_partner_row(db: asyncpg.Connection, couple_id: int, user_id: int):
-    return await db.fetchrow(
-        f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE couple_id = $1 AND user_id <> $2",
-        couple_id,
-        user_id,
     )
 
 
@@ -90,7 +79,7 @@ async def create_couple(
         couple_row = await db.fetchrow(
             "INSERT INTO couples (invite_code, accent_color, pin_hash, timezone) "
             f"VALUES ($1, $2, $3, $4) RETURNING {COUPLE_COLUMNS}",
-            _generate_invite_code(),
+            random_code(INVITE_CODE_LENGTH),
             body.accent_color,
             body.pin_hash,
             body.timezone,
@@ -102,9 +91,13 @@ async def create_couple(
 @couples_router.post("/join", response_model=CoupleResponse)
 async def join_couple(
     body: JoinCoupleRequest,
+    request: Request,
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
+    address = request.client and request.client.host
+    join_limiter.attempt(user_id)
+    join_address_limiter.attempt(address)
     async with db.transaction():
         await _ensure_unpaired(db, user_id)
         couple_row = await db.fetchrow(
@@ -113,6 +106,8 @@ async def join_couple(
         )
         if not couple_row:
             raise HTTPException(status_code=404, detail="Invalid invite code")
+        join_limiter.succeeded(user_id)
+        join_address_limiter.harmless(address)
         members = await db.fetchval(
             "SELECT COUNT(*) FROM couple_members WHERE couple_id = $1", couple_row["id"]
         )
@@ -123,31 +118,36 @@ async def join_couple(
     return _row_to_couple_response(couple_row)
 
 
+async def _my_couple(db: asyncpg.Connection, user_id: int) -> CoupleWithUserResponse:
+    couple_row = await db.fetchrow(
+        "SELECT c.id, c.invite_code, c.accent_color, c.created_at, "
+        "u.recovery_hash IS NOT NULL AS has_recovery_code "
+        "FROM couple_members m JOIN couples c ON c.id = m.couple_id JOIN users u ON u.id = m.user_id "
+        "WHERE m.user_id = $1",
+        user_id,
+    )
+    if not couple_row:
+        raise HTTPException(status_code=404, detail="Not part of a couple")
+    members = {
+        row["user_id"] == user_id: _row_to_user_response(row)
+        for row in await db.fetch(
+            f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE couple_id = $1", couple_row["id"]
+        )
+    }
+    return CoupleWithUserResponse(
+        couple=_row_to_couple_response(couple_row),
+        user=members[True],
+        partner=members.get(False),
+        has_recovery_code=couple_row["has_recovery_code"],
+    )
+
+
 @couples_router.get("/me", response_model=CoupleWithUserResponse)
 async def get_my_couple(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    member_row = await db.fetchrow(
-        f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE user_id = $1",
-        user_id,
-    )
-    if not member_row:
-        raise HTTPException(status_code=404, detail="Not part of a couple")
-
-    couple_row = await db.fetchrow(
-        f"SELECT {COUPLE_COLUMNS} FROM couples WHERE id = $1",
-        member_row["couple_id"],
-    )
-    if not couple_row:
-        raise HTTPException(status_code=404, detail="Couple not found")
-
-    partner_row = await _fetch_partner_row(db, member_row["couple_id"], user_id)
-    return CoupleWithUserResponse(
-        couple=_row_to_couple_response(couple_row),
-        user=_row_to_user_response(member_row),
-        partner=_row_to_user_response(partner_row) if partner_row else None,
-    )
+    return await _my_couple(db, user_id)
 
 
 @couples_router.patch("/me/profile", response_model=CoupleWithUserResponse)
@@ -156,37 +156,13 @@ async def update_my_profile(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    member_row = await db.fetchrow(
-        f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE user_id = $1",
-        user_id,
-    )
-    if not member_row:
-        raise HTTPException(status_code=404, detail="Not part of a couple")
-
     await db.execute(
         "UPDATE couple_members SET name = $1, favorite_color = $2 WHERE user_id = $3",
         body.name,
         body.favorite_color,
         user_id,
     )
-
-    couple_row = await db.fetchrow(
-        f"SELECT {COUPLE_COLUMNS} FROM couples WHERE id = $1",
-        member_row["couple_id"],
-    )
-    if not couple_row:
-        raise HTTPException(status_code=404, detail="Couple not found")
-
-    member_row = await db.fetchrow(
-        f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE user_id = $1",
-        user_id,
-    )
-    partner_row = await _fetch_partner_row(db, member_row["couple_id"], user_id)
-    return CoupleWithUserResponse(
-        couple=_row_to_couple_response(couple_row),
-        user=_row_to_user_response(member_row),
-        partner=_row_to_user_response(partner_row) if partner_row else None,
-    )
+    return await _my_couple(db, user_id)
 
 
 @couples_router.patch("/me/couple", response_model=CoupleWithUserResponse)
@@ -195,32 +171,13 @@ async def update_my_couple(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    member_row = await db.fetchrow(
-        f"SELECT {MEMBER_COLUMNS} FROM couple_members WHERE user_id = $1",
+    await db.execute(
+        "UPDATE couples SET accent_color = $1 "
+        "WHERE id = (SELECT couple_id FROM couple_members WHERE user_id = $2)",
+        body.accent_color,
         user_id,
     )
-    if not member_row:
-        raise HTTPException(status_code=404, detail="Not part of a couple")
-
-    await db.execute(
-        "UPDATE couples SET accent_color = $1 WHERE id = $2",
-        body.accent_color,
-        member_row["couple_id"],
-    )
-
-    couple_row = await db.fetchrow(
-        f"SELECT {COUPLE_COLUMNS} FROM couples WHERE id = $1",
-        member_row["couple_id"],
-    )
-    if not couple_row:
-        raise HTTPException(status_code=404, detail="Couple not found")
-
-    partner_row = await _fetch_partner_row(db, member_row["couple_id"], user_id)
-    return CoupleWithUserResponse(
-        couple=_row_to_couple_response(couple_row),
-        user=_row_to_user_response(member_row),
-        partner=_row_to_user_response(partner_row) if partner_row else None,
-    )
+    return await _my_couple(db, user_id)
 
 
 async def _check_pin(db: asyncpg.Connection, user_id: int, pin_hash: str) -> int:
@@ -260,6 +217,24 @@ async def change_pin(
     )
 
 
+@couples_router.put("/me/pin/reset", status_code=204, response_class=Response)
+async def reset_pin(
+    body: ResetPinRequest,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """For a forgotten PIN: the account's password stands in for it."""
+    await check_password(db, user_id, body.password)
+    if not await db.fetchval(
+        "UPDATE couples SET pin_hash = $1 "
+        "WHERE id = (SELECT couple_id FROM couple_members WHERE user_id = $2) RETURNING id",
+        body.new_pin_hash,
+        user_id,
+    ):
+        raise HTTPException(status_code=404, detail="Not part of a couple")
+    pin_limiter.succeeded(user_id)
+
+
 @couples_router.delete("/me", status_code=204)
 async def leave_couple(
     background: BackgroundTasks,
@@ -267,39 +242,6 @@ async def leave_couple(
     db: asyncpg.Connection = Depends(get_db, scope="function"),
 ):
     async with db.transaction():
-        couple_id = await db.fetchval(
-            "SELECT c.id FROM couples c JOIN couple_members cm ON cm.couple_id = c.id "
-            "WHERE cm.user_id = $1 FOR UPDATE OF c",
-            user_id,
-        )
-        if couple_id is None:
+        if not await leave(db, background, user_id):
             raise HTTPException(status_code=404, detail="Not part of a couple")
-
-        await db.execute(
-            "UPDATE journal_entries je SET author_name = cm.name, "
-            "author_favorite_color = cm.favorite_color FROM couple_members cm "
-            "WHERE cm.user_id = $1 AND je.author_id = $1 AND je.couple_id = $2",
-            user_id,
-            couple_id,
-        )
-        await db.execute("DELETE FROM couple_members WHERE user_id = $1", user_id)
-        remaining = await db.fetchval(
-            "SELECT COUNT(*) FROM couple_members WHERE couple_id = $1", couple_id
-        )
-        if remaining == 0:
-            entries = await db.fetch(
-                "SELECT id, image_urls, voice_url FROM journal_entries WHERE couple_id = $1 "
-                "AND (voice_url IS NOT NULL OR image_urls IS NOT NULL)",
-                couple_id,
-            )
-            background.add_task(media.delete_files_of, entries)
-            background.add_task(media.delete_photos, await photos_of_couple(db, couple_id))
-            await db.execute("DELETE FROM couples WHERE id = $1", couple_id)
-        else:
-            # The person who left has seen the old code.
-            await db.execute(
-                "UPDATE couples SET invite_code = $1 WHERE id = $2",
-                _generate_invite_code(),
-                couple_id,
-            )
     live.disconnect_user(user_id)

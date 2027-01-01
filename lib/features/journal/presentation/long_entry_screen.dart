@@ -8,7 +8,7 @@ import '../../../shared/widgets/neu_well.dart';
 import '../data/chat_providers.dart';
 import '../data/photo_picker.dart';
 import '../domain/chat_message.dart';
-import 'chat_format.dart';
+import '../../../shared/dates.dart';
 import 'widgets/composer.dart';
 import 'widgets/emoji_text.dart';
 import 'widgets/mood_chips.dart';
@@ -114,10 +114,9 @@ class _LongEntryScreenState extends ConsumerState<LongEntryScreen> {
                       children: [
                         NeuButton(
                           onTap: _close,
-                          size: 40,
+                          label: 'Close',
                           child: const Icon(Icons.close,
-                              color: NeuColors.onSurface,
-                              semanticLabel: 'Close'),
+                              color: NeuColors.onSurface),
                         ),
                         const SizedBox(width: 16),
                         Text('Long entry',

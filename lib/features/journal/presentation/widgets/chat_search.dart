@@ -9,7 +9,7 @@ import '../../../../shared/widgets/neu_well.dart';
 import '../../data/chat_providers.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/describe.dart';
-import '../chat_format.dart';
+import '../../../../shared/dates.dart';
 import 'chat_panel.dart';
 import 'emoji_text.dart';
 

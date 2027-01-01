@@ -40,6 +40,14 @@
       await (await current())?.unsubscribe();
     },
     onTap: (open) => {
+      // The tap that opened the app, from sw.js.
+      const address = new URL(location.href);
+      const tag = address.searchParams.get('open');
+      if (tag) {
+        address.searchParams.delete('open');
+        history.replaceState(history.state, '', address);
+        setTimeout(() => open(tag));
+      }
       navigator.serviceWorker?.addEventListener('message', ({ data }) => {
         if (data.opened) open(data.opened);
       });

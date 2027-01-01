@@ -2,24 +2,45 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client_provider.dart';
+import '../../../shared/dates.dart';
 import '../../../shared/models/streak.dart';
 import '../domain/prayer_point.dart';
 import '../domain/prayer_schedule.dart';
 import '../domain/reading_plan.dart';
+
+/// What the form of a reading plan sends.
+class ReadingPlanDraft {
+  const ReadingPlanDraft({
+    required this.title,
+    required this.sourceType,
+    required this.totalChapters,
+    required this.startDate,
+    required this.endDate,
+    this.firstChapter,
+  });
+
+  final String title;
+  final String sourceType;
+  final int totalChapters;
+  final DateTime startDate;
+  final DateTime endDate;
+  final int? firstChapter;
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'source_type': sourceType,
+        'total_chapters': totalChapters,
+        'start_date': isoDay(startDate),
+        'end_date': isoDay(endDate),
+        'first_chapter': firstChapter,
+      };
+}
 
 class SpiritualLifeRepository {
   SpiritualLifeRepository(this._dio);
   final Dio _dio;
 
   // ---- Prayer points ----
-  Future<List<PrayerPoint>> listPoints() async {
-    final resp = await _dio.get('/prayer/points');
-    final data = Map<String, dynamic>.from(resp.data as Map);
-    return (data['points'] as List)
-        .map((e) => PrayerPoint.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
-  }
-
   Future<PrayerPoint> createPoint({required String title, String? note}) async {
     final resp = await _dio.post('/prayer/points',
         data: {'title': title, if (note != null && note.isNotEmpty) 'note': note});
@@ -36,14 +57,6 @@ class SpiritualLifeRepository {
   }
 
   // ---- Prayer schedules ----
-  Future<List<PrayerSchedule>> listSchedules() async {
-    final resp = await _dio.get('/prayer/schedules');
-    final data = Map<String, dynamic>.from(resp.data as Map);
-    return (data['schedules'] as List)
-        .map((e) => PrayerSchedule.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
-  }
-
   Future<PrayerSchedule> createSchedule({
     required String title,
     required List<int> weekdays,
@@ -59,17 +72,15 @@ class SpiritualLifeRepository {
     return PrayerSchedule.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
-  Future<List<PrayerOccurrence>> listOccurrences(
-      int scheduleId, DateTime from, DateTime to) async {
-    final resp = await _dio.get('/prayer/schedules/$scheduleId/occurrences',
-        queryParameters: {
-          'from': _date(from),
-          'to': _date(to),
-        });
-    final data = Map<String, dynamic>.from(resp.data as Map);
-    return (data['occurrences'] as List)
-        .map((e) => PrayerOccurrence.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
+  Future<PrayerSchedule> updateSchedule(
+    int scheduleId, {
+    required String title,
+    required List<int> weekdays,
+    required String time,
+  }) async {
+    final resp = await _dio.patch('/prayer/schedules/$scheduleId',
+        data: {'title': title, 'weekdays': weekdays, 'time': time});
+    return PrayerSchedule.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
   Future<void> deleteSchedule(int scheduleId) async {
@@ -79,7 +90,7 @@ class SpiritualLifeRepository {
   Future<PrayerOccurrence> setOccurrenceDone(
       int scheduleId, DateTime date, bool done) async {
     final path =
-        '/prayer/schedules/$scheduleId/occurrences/${_date(date)}/confirm';
+        '/prayer/schedules/$scheduleId/occurrences/${isoDay(date)}/confirm';
     final resp = await (done ? _dio.post(path) : _dio.delete(path));
     return PrayerOccurrence.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
@@ -87,7 +98,7 @@ class SpiritualLifeRepository {
   Future<PrayerOccurrence> rescheduleOccurrence(
       int scheduleId, DateTime date, DateTime to) async {
     final resp = await _dio.post(
-        '/prayer/schedules/$scheduleId/occurrences/${_date(date)}/reschedule',
+        '/prayer/schedules/$scheduleId/occurrences/${isoDay(date)}/reschedule',
         data: {'to': to.toUtc().toIso8601String()});
     return PrayerOccurrence.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
@@ -99,62 +110,19 @@ class SpiritualLifeRepository {
   }
 
   // ---- Reading plans ----
-  Future<List<ReadingPlan>> listPlans() async {
-    final resp = await _dio.get('/reading/plans');
-    final data = Map<String, dynamic>.from(resp.data as Map);
-    return (data['plans'] as List)
-        .map((e) => ReadingPlan.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
-  }
-
-  Future<ReadingPlan> createPlan({
-    required String title,
-    required String sourceType,
-    required int totalChapters,
-    required DateTime startDate,
-    required DateTime endDate,
-  }) async {
-    final resp = await _dio.post('/reading/plans', data: {
-      'title': title,
-      'source_type': sourceType,
-      'total_chapters': totalChapters,
-      'start_date': _date(startDate),
-      'end_date': _date(endDate),
-    });
+  Future<ReadingPlan> createPlan(ReadingPlanDraft draft) async {
+    final resp = await _dio.post('/reading/plans', data: draft.toJson());
     return ReadingPlan.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
-  Future<ReadingPlan> updatePlan(
-    int planId, {
-    required String title,
-    required String sourceType,
-    required int totalChapters,
-    required DateTime startDate,
-    required DateTime endDate,
-  }) async {
-    final resp = await _dio.patch('/reading/plans/$planId', data: {
-      'title': title,
-      'source_type': sourceType,
-      'total_chapters': totalChapters,
-      'start_date': _date(startDate),
-      'end_date': _date(endDate),
-    });
+  Future<ReadingPlan> updatePlan(int planId, ReadingPlanDraft draft) async {
+    final resp =
+        await _dio.patch('/reading/plans/$planId', data: draft.toJson());
     return ReadingPlan.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
   Future<void> deletePlan(int planId) async {
     await _dio.delete('/reading/plans/$planId');
-  }
-
-  Future<({ReadingPlan plan, List<ReadingChapter> chapters})> getPlan(
-      int planId) async {
-    final resp = await _dio.get('/reading/plans/$planId');
-    final data = Map<String, dynamic>.from(resp.data as Map);
-    final plan = ReadingPlan.fromJson(data);
-    final chapters = (data['chapters'] as List)
-        .map((c) => ReadingChapter.fromJson(Map<String, dynamic>.from(c as Map)))
-        .toList();
-    return (plan: plan, chapters: chapters);
   }
 
   Future<void> setChapterDone(int planId, int chapterNumber, bool done) async {
@@ -166,7 +134,7 @@ class SpiritualLifeRepository {
       int planId, int chapterNumber, DateTime to) async {
     final resp = await _dio.post(
         '/reading/plans/$planId/chapters/$chapterNumber/reschedule',
-        data: {'to': _date(to)});
+        data: {'to': isoDay(to)});
     return ReadingChapter.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
@@ -192,8 +160,8 @@ class SpiritualLifeRepository {
 
   Future<StreakCalendar> getReadingStreakCalendar({int? month, int? year}) async {
     final resp = await _dio.get('/reading/streak/calendar', queryParameters: {
-      if (month != null) 'month': month,
-      if (year != null) 'year': year,
+      'month': ?month,
+      'year': ?year,
     });
     return StreakCalendar.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
@@ -206,16 +174,12 @@ class SpiritualLifeRepository {
 
   Future<StreakCalendar> getPrayerStreakCalendar({int? month, int? year}) async {
     final resp = await _dio.get('/prayer/streak/calendar', queryParameters: {
-      if (month != null) 'month': month,
-      if (year != null) 'year': year,
+      'month': ?month,
+      'year': ?year,
     });
     return StreakCalendar.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
-  static String _date(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-'
-      '${d.month.toString().padLeft(2, '0')}-'
-      '${d.day.toString().padLeft(2, '0')}';
 }
 
 final spiritualLifeRepositoryProvider = Provider<SpiritualLifeRepository>((ref) {

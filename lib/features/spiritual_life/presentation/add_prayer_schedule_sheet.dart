@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/neu_well.dart';
-import 'package:ourhub/shared/widgets/neu_weekday_selector.dart';
-import 'package:ourhub/shared/widgets/save_button.dart';
+
+import '../../../shared/dates.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/neu_weekday_selector.dart';
+import '../../../shared/widgets/save_button.dart';
 import '../data/spiritual_life_providers.dart';
+import '../domain/prayer_schedule.dart';
+import 'sheets.dart';
 
 class AddPrayerScheduleSheet extends ConsumerStatefulWidget {
-  const AddPrayerScheduleSheet({super.key});
+  const AddPrayerScheduleSheet({super.key, this.initial});
+  final PrayerSchedule? initial;
 
   @override
   ConsumerState<AddPrayerScheduleSheet> createState() =>
@@ -17,89 +20,73 @@ class AddPrayerScheduleSheet extends ConsumerStatefulWidget {
 
 class _AddPrayerScheduleSheetState
     extends ConsumerState<AddPrayerScheduleSheet> {
-  final _titleCtl = TextEditingController();
-  List<int> _weekdays = [];
-  TimeOfDay _time = TimeOfDay.now();
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late List<int> _weekdays = widget.initial?.weekdays ?? const [];
+
+  /// As the server writes it, such as "21:00".
+  late String _time = widget.initial?.time ?? _clock(TimeOfDay.now());
+
+  static String _clock(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
 
   @override
   void dispose() {
-    _titleCtl.dispose();
+    _title.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickTime() async {
+    final [hour, minute, ...] = _time.split(':').map(int.parse).toList();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: hour, minute: minute),
+    );
+    if (picked != null) setState(() => _time = _clock(picked));
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _titleCtl.text.trim();
-    final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
-      child: NeuCard(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('New Prayer Schedule',
-                style: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _titleCtl,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Schedule name',
-                hintStyle: AppTextStyles.bodyMd.copyWith(
-                  color: NeuColors.onSurfaceVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-            ),
-            const SizedBox(height: 20),
-            Text('Repeat on',
-                style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurfaceVariant)),
-            const SizedBox(height: 12),
-            NeuWeekdaySelector(
-              selected: _weekdays,
-              onChanged: (wd) => setState(() => _weekdays = wd),
-            ),
-            const SizedBox(height: 20),
-            GestureDetector(
-              onTap: () async {
-                final picked = await showTimePicker(
-                  context: context,
-                  initialTime: _time,
-                );
-                if (picked != null) setState(() => _time = picked);
-              },
-              child: NeuWell(
-                borderRadius: 12,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.access_time, size: 20, color: NeuColors.onSurfaceVariant),
-                    const SizedBox(width: 10),
-                    Text(
-                      _time.format(context),
-                      style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            SaveButton(
-              label: 'Create Schedule',
-              onSave: title.isEmpty || _weekdays.isEmpty
-                  ? null
-                  : () => ref.read(prayerSchedulesProvider.notifier).create(
-                        title: title,
-                        weekdays: _weekdays,
-                        time: '${_time.hour.toString().padLeft(2, '0')}:'
-                            '${_time.minute.toString().padLeft(2, '0')}',
-                      ),
-            ),
-          ],
+    final isNew = widget.initial == null;
+    final title = _title.text.trim();
+    return SheetBody(
+      title: isNew ? 'New prayer time' : 'Edit prayer time',
+      children: [
+        TextField(
+          controller: _title,
+          maxLength: 200,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+          decoration: sheetField('Name, such as Evening prayer'),
+          style: AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface),
         ),
-      ),
+        const SizedBox(height: 20),
+        Text(
+          'On these days',
+          style: AppTextStyles.bodyMd
+              .copyWith(color: NeuColors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        NeuWeekdaySelector(
+          selected: _weekdays,
+          onChanged: (weekdays) => setState(() => _weekdays = weekdays),
+        ),
+        const SizedBox(height: 16),
+        PickerField(
+            label: 'Time', value: formatClock(_time), onTap: _pickTime),
+        const SizedBox(height: 24),
+        SaveButton(
+          label: isNew ? 'Create' : 'Save',
+          onSave: title.isEmpty || _weekdays.isEmpty
+              ? null
+              : () => ref.read(prayerSchedulesProvider.notifier).save(
+                    widget.initial?.id,
+                    title: title,
+                    weekdays: _weekdays,
+                    time: _time,
+                  ),
+        ),
+      ],
     );
   }
 }

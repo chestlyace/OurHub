@@ -25,7 +25,7 @@ class FakeServer implements HttpClientAdapter {
     if (failing.contains(key)) return _json(500, {});
     if (!routes.containsKey(key)) return _json(404, {'detail': 'No $key'});
     final route = routes[key];
-    return _json(200, route is Function ? route(options) : route);
+    return _json(200, route is Function ? await route(options) : route);
   }
 
   ResponseBody _json(int status, Object? body) =>

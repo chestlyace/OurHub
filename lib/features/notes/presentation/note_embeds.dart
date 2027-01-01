@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../journal/presentation/widgets/chat_photos.dart';
 import '../../journal/presentation/widgets/photo_viewer.dart';

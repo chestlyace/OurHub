@@ -1,10 +1,16 @@
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import asyncpg
+from fastapi import HTTPException
 
 
 async def couple_zone(db: asyncpg.Connection, couple_id: int) -> ZoneInfo:
     return ZoneInfo(await db.fetchval("SELECT timezone FROM couples WHERE id = $1", couple_id))
+
+
+async def couple_today(db: asyncpg.Connection, couple_id: int) -> date:
+    return datetime.now(await couple_zone(db, couple_id)).date()
 
 
 async def partner_ids(db: asyncpg.Connection, couple_id: int) -> tuple[int, int]:
@@ -25,9 +31,17 @@ def slot_of(row, user_id: int, a_id: int) -> str:
     return "a" if user_id == a_id else "b"
 
 
+async def get_couple_id(db: asyncpg.Connection, user_id: int) -> int:
+    couple_id = await db.fetchval(
+        "SELECT couple_id FROM couple_members WHERE user_id = $1", user_id
+    )
+    if couple_id is None:
+        raise HTTPException(status_code=404, detail="Not part of a couple")
+    return couple_id
+
+
 # Every table with a slot per partner, and how its rows belong to a couple.
 _SLOT_TABLES = {
-    "prayer_points": "couple_id = $1",
     "prayer_confirmations": "schedule_id IN (SELECT id FROM prayer_schedules WHERE couple_id = $1)",
     "reading_chapters": "plan_id IN (SELECT id FROM reading_plans WHERE couple_id = $1)",
 }

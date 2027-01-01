@@ -32,10 +32,11 @@ async def subscribe(
 ):
     await db.execute(
         "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, timezone, show_text, "
-        "notes) VALUES ($1, $2, $3, $4, $5, $6, $7) "
+        "notes, news, prompts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
         "ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, "
         "p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, timezone = EXCLUDED.timezone, "
-        "show_text = EXCLUDED.show_text, notes = EXCLUDED.notes",
+        "show_text = EXCLUDED.show_text, notes = EXCLUDED.notes, news = EXCLUDED.news, "
+        "prompts = EXCLUDED.prompts",
         user_id,
         body.endpoint,
         body.p256dh,
@@ -43,6 +44,8 @@ async def subscribe(
         body.timezone,
         body.show_text,
         body.notes,
+        body.news,
+        body.prompts,
     )
 
 

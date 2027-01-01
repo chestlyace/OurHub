@@ -2,93 +2,89 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/live_changes.dart';
+import '../../../core/providers/live_notifier.dart';
 import '../../../core/services/reminder_service.dart';
 import '../domain/calendar_event.dart';
 import 'calendar_repository.dart';
 
-/// Month shown by the calendar grid.
-final displayedMonthProvider = StateProvider<DateTime>((ref) {
-  final now = DateTime.now();
-  return DateTime(now.year, now.month);
-});
+final calendarEventsProvider = StateNotifierProvider<CalendarEventsNotifier,
+    AsyncValue<List<CalendarEvent>>>(CalendarEventsNotifier.new);
 
-/// The day the user tapped; null means "no explicit selection".
-final selectedDayProvider = StateProvider<DateTime?>((ref) => null);
+class CalendarEventsNotifier extends LiveNotifier<List<CalendarEvent>> {
+  CalendarEventsNotifier(super.ref)
+      : super(path: '/calendar', area: LiveArea.calendar);
 
-/// False = month grid, true = week strip.
-final weekViewModeProvider = StateProvider<bool>((ref) => false);
+  CalendarRepository get _repo => ref.read(calendarRepositoryProvider);
 
-final calendarEventsProvider =
-    StateNotifierProvider<CalendarEventsNotifier, AsyncValue<List<CalendarEvent>>>(
-  (ref) => CalendarEventsNotifier(ref),
-);
+  @override
+  List<CalendarEvent> parse(Json json) => [
+        for (final event in json['events'] as List)
+          CalendarEvent.fromJson(event as Json)
+      ];
 
-class CalendarEventsNotifier extends StateNotifier<AsyncValue<List<CalendarEvent>>> {
-  CalendarEventsNotifier(this._ref) : super(const AsyncValue.loading());
+  @override
+  void onConfirmed(List<CalendarEvent> value) =>
+      unawaited(ref.read(reminderServiceProvider).syncEvents(value));
 
-  final Ref _ref;
+  /// Without an [id] it is a new event. Shows once it is saved.
+  Future<CalendarEvent> save(int? id, EventDraft draft) => change<CalendarEvent>(
+        send: () => id == null
+            ? _repo.createEvent(draft)
+            : _repo.updateEvent(id, draft),
+        then: (events, saved) => [
+          for (final event in events)
+            if (event.id != saved.id) event,
+          saved,
+        ],
+      );
 
-  CalendarRepository get _repo => _ref.read(calendarRepositoryProvider);
-  LocalReminderService get _reminders => _ref.read(reminderServiceProvider);
+  Future<void> remove(int id) => change(
+        now: (events) => [
+          for (final event in events)
+            if (event.id != id) event,
+        ],
+        send: () => _repo.deleteEvent(id),
+      );
 
-  Future<void> load() async {
-    state = const AsyncValue.loading();
-    try {
-      final events = await _repo.listEvents();
-      state = AsyncValue.data(events);
-      unawaited(_reminders.syncEvents(events));
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-    }
-  }
-
-  /// Insert or replace [event] in the cached list and reschedule its reminder.
-  void upsert(CalendarEvent event) {
-    state = state.whenData((events) {
-      final index = events.indexWhere((e) => e.id == event.id);
-      final next = index == -1
-          ? [event, ...events]
-          : [...events.sublist(0, index), event, ...events.sublist(index + 1)];
-      return next;
-    });
-    unawaited(_reminders.scheduleForEvent(event));
-  }
-
-  void remove(int eventId) {
-    unawaited(_reminders.cancelForEvent(eventId));
-    state = state.whenData(
-      (events) => events.where((e) => e.id != eventId).toList(),
-    );
-  }
-
-  Future<void> refresh() => load();
+  Future<void> markExported(int id, String googleEventId) => change<CalendarEvent>(
+        send: () => _repo.markGoogleExported(id, googleEventId),
+        then: (events, saved) => [
+          for (final event in events) event.id == id ? saved : event,
+        ],
+      );
 }
 
-/// Events starting on [day], in local time. All-day events count for their
-/// local calendar date.
-List<CalendarEvent> eventsOnDay(List<CalendarEvent> events, DateTime day) {
-  bool sameDay(CalendarEvent e) {
-    final start = e.startAt.toLocal();
-    return start.year == day.year && start.month == day.month && start.day == day.day;
+int _byTime(EventOccurrence a, EventOccurrence b) {
+  if (a.event.allDay != b.event.allDay &&
+      a.start.year == b.start.year &&
+      a.start.month == b.start.month &&
+      a.start.day == b.start.day) {
+    return a.event.allDay ? -1 : 1;
   }
-
-  return events.where(sameDay).toList()
-    ..sort((a, b) {
-      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
-      return a.startAt.compareTo(b.startAt);
-    });
+  return a.start.compareTo(b.start);
 }
 
-/// Upcoming events from today onward (used when no day is selected).
-List<CalendarEvent> upcomingEvents(
-  List<CalendarEvent> events,
-  DateTime now,
-  int limit,
-) {
+/// What happens from [from] on and before [to], in order.
+List<EventOccurrence> occurrencesBetween(
+        List<CalendarEvent> events, DateTime from, DateTime to) =>
+    [for (final event in events) ...event.occurrences(from, to)]
+      ..sort(_byTime);
+
+List<EventOccurrence> eventsOnDay(List<CalendarEvent> events, DateTime day) =>
+    occurrencesBetween(events, DateTime(day.year, day.month, day.day),
+        DateTime(day.year, day.month, day.day + 1));
+
+/// The next [limit] things from today on. Of an event that repeats, only the
+/// next time, or it would be the whole list.
+List<EventOccurrence> upcomingEvents(
+    List<CalendarEvent> events, DateTime now, int limit) {
   final today = DateTime(now.year, now.month, now.day);
-  final future = events
-      .where((e) => !e.startAt.toLocal().isBefore(today))
-      .toList()
-    ..sort((a, b) => a.startAt.compareTo(b.startAt));
-  return future.take(limit).toList();
+  final next = [
+    for (final event in events)
+      ?event
+          .occurrences(today, DateTime(now.year + 100, now.month, now.day))
+          .firstOrNull,
+  ]..sort(_byTime);
+  return next.take(limit).toList();
 }

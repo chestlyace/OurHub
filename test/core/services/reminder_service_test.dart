@@ -105,14 +105,57 @@ void main() {
       () async {
     final service = LocalReminderService(supported: false);
     await service.init();
-    await service.scheduleForEvent(CalendarEvent(
-      id: 1,
-      coupleId: 1,
-      createdBy: 1,
-      title: 'Dinner',
-      startAt: DateTime.now().add(const Duration(days: 2)),
-      reminderLeadMinutes: 60,
-    ));
-    await service.cancelForEvent(1);
+    await service.syncEvents([
+      CalendarEvent(
+        id: 1,
+        coupleId: 1,
+        title: 'Dinner',
+        startAt: DateTime.now().add(const Duration(days: 2)),
+        reminderLeadMinutes: 60,
+      ),
+    ]);
+  });
+
+  group('eventReminders', () {
+    final now = DateTime(2027, 1, 1, 12);
+    CalendarEvent event(int id, DateTime start,
+            {int? lead = 60, EventRepeat? repeat, DateTime? until}) =>
+        CalendarEvent(
+          id: id,
+          coupleId: 1,
+          title: 'Event $id',
+          startAt: start.toUtc(),
+          reminderLeadMinutes: lead,
+          repeat: repeat,
+          repeatUntil: until,
+        );
+
+    test('each time an event repeats has its own, the soonest first', () {
+      final reminders = eventReminders([
+        event(1, DateTime(2027, 1, 1, 9),
+            repeat: EventRepeat.weekly, until: DateTime(2027, 1, 15)),
+        event(2, DateTime(2027, 1, 9, 9), lead: 1440),
+        event(3, DateTime(2027, 1, 2, 9), lead: null),
+      ], now);
+      expect([for (final r in reminders) (r.event.id, r.at)], [
+        (1, DateTime(2027, 1, 8, 8)),
+        (2, DateTime(2027, 1, 8, 9)),
+        (1, DateTime(2027, 1, 15, 8)),
+      ]);
+    });
+
+    test('leaves out those whose moment has passed', () {
+      expect(eventReminders([event(1, DateTime(2027, 1, 1, 12, 30))], now),
+          isEmpty);
+    });
+
+    test('are limited, so that one daily event does not hide the next', () {
+      final reminders = eventReminders([
+        event(1, DateTime(2026, 1, 1, 9), repeat: EventRepeat.daily),
+        event(2, DateTime(2027, 1, 3, 9)),
+      ], now);
+      expect(reminders, hasLength(maxEventReminders));
+      expect(reminders.where((r) => r.event.id == 2), hasLength(1));
+    });
   });
 }

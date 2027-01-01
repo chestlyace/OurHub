@@ -2,6 +2,9 @@ import asyncio
 
 import pytest
 
+from auth.attempts import AttemptLimiter
+from couples import router
+
 
 async def _register_and_get_token(client, email="test@c.com"):
     resp = await client.post("/auth/register", json={"email": email, "password": "password123"})
@@ -47,6 +50,32 @@ async def test_join_bad_invite_code(client):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 404
+
+
+async def test_invite_codes_cannot_be_guessed_without_end(client, monkeypatch):
+    monkeypatch.setattr(router, "join_address_limiter", AttemptLimiter(limit=8))
+
+    async def join(token, code="ZZZZZZ"):
+        resp = await client.post(
+            "/couples/join",
+            json={"invite_code": code, "name": "Bob"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        return resp.status_code
+
+    owner = await _register_and_get_token(client, "owner@c.com")
+    code = (await client.post(
+        "/couples",
+        json={"name": "Alice", "accent_color": "#adc6ff", "pin_hash": "abc123"},
+        headers={"Authorization": f"Bearer {owner}"},
+    )).json()["invite_code"]
+    guesser = await _register_and_get_token(client, "guesser@c.com")
+    assert [await join(guesser) for _ in range(6)] == [404] * 5 + [429]
+    # With another account the address still counts, and a right code is no reset.
+    again = await _register_and_get_token(client, "again@c.com")
+    assert [await join(again), await join(again, code)] == [404, 200]
+    third = await _register_and_get_token(client, "third@c.com")
+    assert [await join(third) for _ in range(3)] == [404, 404, 429]
 
 
 async def test_join_already_in_couple(client):

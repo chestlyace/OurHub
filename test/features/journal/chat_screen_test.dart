@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/app.dart';
 import 'package:ourhub/core/network/api_client_provider.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
+import 'package:ourhub/core/providers/navigation.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/journal/data/chat_store.dart';
 import 'package:ourhub/features/journal/data/voice_recorder.dart';
@@ -63,11 +64,16 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // With "AM" the test font leaves no room for the time beside the text.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(
+        tester.platformDispatcher.clearAlwaysUse24HourTestValue);
     store = memoryChatStore();
     final container = ProviderContainer(overrides: [
       ...chatOverrides(store: store, onRealtime: (r) => realtime = r),
       apiClientProvider.overrideWithValue(server.dioFor(1)),
       appLockProvider.overrideWithValue(AppLock()..unlock()),
+      homeTabProvider.overrideWith((ref) => HomeTab.journal),
       voiceRecorderProvider.overrideWith((ref) => _SlowRecorder()),
       coupleWithUserProvider.overrideWith((ref) async => CoupleWithUser(
             couple: Couple(

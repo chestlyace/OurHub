@@ -16,11 +16,13 @@ class _Server implements HttpClientAdapter {
   final ResponseBody Function() refresh;
   final int afterRefresh;
   int refreshes = 0;
+  final sentTokens = <String, Object?>{};
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     await Future<void>.delayed(const Duration(milliseconds: 5));
+    sentTokens[options.path] = options.headers['Authorization'];
     if (options.path == '/auth/refresh') {
       refreshes++;
       return refresh();
@@ -130,6 +132,51 @@ void main() {
             .having((e) => e.response?.statusCode, 'status', 500)));
 
     expect(await stored('access_token'), 'new');
+    expect(expired, 0);
+  });
+
+  test('only signing in goes without the session', () async {
+    final server = _Server(_newTokens);
+    final dio = client(server);
+    for (final path in ['/auth/login', '/auth/register', '/auth/reset']) {
+      await expectLater(dio.post(path), throwsA(isA<DioException>()));
+      expect(server.sentTokens[path], isNull);
+    }
+    expect(server.refreshes, 0);
+    expect(expired, 0);
+
+    // The account's own requests are renewed like any other.
+    await dio.put('/auth/password', data: {'current_password': 'x'});
+    expect(server.sentTokens['/auth/password'], 'Bearer new');
+    for (final path in ['/auth/recovery-code', '/auth/export', '/auth/delete']) {
+      await dio.post(path);
+      expect(server.sentTokens[path], 'Bearer new');
+    }
+    expect(server.refreshes, 1);
+  });
+
+  test('a wrong password is not an expired session', () async {
+    SharedPreferences.setMockInitialValues(
+        {'access_token': 'new', 'refresh_token': 'r', 'user_id': 1});
+    final server = _Server(_newTokens, afterRefresh: 403);
+    await expectLater(
+        client(server).post('/auth/delete'),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 403)));
+    expect(server.refreshes, 0);
+    expect(expired, 0);
+    expect(await stored('refresh_token'), 'r');
+  });
+
+  test('a new password during a refresh keeps the new session', () async {
+    final dio = client(_Server(() {
+      SharedPreferencesStorePlatform.instance
+        ..setValue('String', 'flutter.refresh_token', 'newer-refresh')
+        ..setValue('String', 'flutter.access_token', 'new');
+      return _json(401);
+    }));
+    expect((await dio.get('/a')).statusCode, 200);
+    expect(await stored('refresh_token'), 'newer-refresh');
     expect(expired, 0);
   });
 

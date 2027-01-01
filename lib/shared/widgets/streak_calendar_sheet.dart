@@ -3,6 +3,10 @@ import 'package:ourhub/shared/models/streak.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 
+import '../dates.dart';
+import 'pressable.dart';
+import 'tick.dart';
+
 typedef LoadStreakCalendar = Future<StreakCalendar> Function(
     {int? month, int? year});
 
@@ -15,52 +19,31 @@ class StreakCalendarSheet extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: NeuColors.surfaceContainerLow,
       builder: (_) => StreakCalendarSheet(load: load),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: NeuColors.background,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: NeuColors.onSurfaceVariant.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Your streak',
+              style: AppTextStyles.headlineMd
+                  .copyWith(color: NeuColors.onSurface),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: Text(
-                'Streak Calendar',
-                style: AppTextStyles.headlineLgMobile.copyWith(
-                  color: NeuColors.onSurface,
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.all(20),
-                children: [StreakCalendarView(load: load)],
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 8),
+          StreakCalendarView(load: load),
+        ],
       ),
     );
   }
@@ -77,464 +60,314 @@ class StreakCalendarView extends StatefulWidget {
 }
 
 class _StreakCalendarViewState extends State<StreakCalendarView> {
-  DateTime _currentMonth = DateTime.now();
+  final _today = dayOf(DateTime.now());
+  late DateTime _month = DateTime(_today.year, _today.month);
   late Future<StreakCalendar> _calendar = _load();
 
   Future<StreakCalendar> _load() =>
-      widget.load(month: _currentMonth.month, year: _currentMonth.year);
+      widget.load(month: _month.month, year: _month.year);
 
   void _changeMonth(int by) {
     setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + by);
+      _month = DateTime(_month.year, _month.month + by);
       _calendar = _load();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final monthNames = [
-      '', 'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildMonthNav(monthNames),
-        const SizedBox(height: 16),
-        FutureBuilder(
-          future: _calendar,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(
-                child: CircularProgressIndicator(
-                    color: NeuColors.primary),
-              );
-            }
-            final calendar = snapshot.data;
-            if (calendar == null) {
-              return Center(
-                child: TextButton(
-                  onPressed: () => _changeMonth(0),
-                  child: const Text(
-                      'Could not load this month. Try again'),
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildStats(calendar),
-                const SizedBox(height: 20),
-                _buildCalendarGrid(calendar),
-                const SizedBox(height: 20),
-                _buildPartnerLegend(calendar),
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMonthNav(List<String> monthNames) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        IconButton(
-          onPressed: () => _changeMonth(-1),
-          icon: const Icon(Icons.chevron_left_rounded, size: 28),
-          color: NeuColors.onSurface,
-        ),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              '${monthNames[_currentMonth.month]} ${_currentMonth.year}',
-              style: AppTextStyles.headlineSm.copyWith(
-                color: NeuColors.onSurface,
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: () => _changeMonth(1),
-          icon: const Icon(Icons.chevron_right_rounded, size: 28),
-          color: NeuColors.onSurface,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStats(StreakCalendar calendar) {
-    return Row(
-      children: [
-        Expanded(
-          child: NeuWell(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-            child: Column(
-              children: [
-                Text(
-                  '${calendar.currentStreak}',
-                  style: AppTextStyles.headlineLgMobile.copyWith(
-                    color: NeuColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Current',
-                  style: AppTextStyles.labelCaps.copyWith(
-                    color: NeuColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: NeuWell(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-            child: Column(
-              children: [
-                Text(
-                  '${calendar.longestStreak}',
-                  style: AppTextStyles.headlineLgMobile.copyWith(
-                    color: NeuColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Best',
-                  style: AppTextStyles.labelCaps.copyWith(
-                    color: NeuColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: NeuWell(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-            child: Column(
-              children: [
-                Text(
-                  '${calendar.totalCompleteDays}',
-                  style: AppTextStyles.headlineLgMobile.copyWith(
-                    color: NeuColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Total',
-                  style: AppTextStyles.labelCaps.copyWith(
-                    color: NeuColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCalendarGrid(StreakCalendar calendar) {
-    final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
-    final startWeekday = firstDay.weekday % 7;
-    final daysInMonth =
-        DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
-
-    final dayMap = <String, StreakCalendarDay>{};
-    for (final d in calendar.days) {
-      dayMap[d.date] = d;
-    }
-
-    final today = DateTime.now();
-    final todayStr =
-        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-
-    final cells = <Widget>[];
-    for (final dayName in ['S', 'M', 'T', 'W', 'T', 'F', 'S']) {
-      cells.add(
-        Center(
-          child: Text(
-            dayName,
-            style: AppTextStyles.labelCaps.copyWith(
-              color: NeuColors.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      );
-    }
-
-    for (int i = 0; i < startWeekday; i++) {
-      cells.add(const SizedBox.shrink());
-    }
-
-    for (int day = 1; day <= daysInMonth; day++) {
-      final dateStr =
-          '${_currentMonth.year}-${_currentMonth.month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
-      final calDay = dayMap[dateStr];
-      final isToday = dateStr == todayStr;
-      final isComplete = calDay?.isComplete ?? false;
-      final authorCount = calDay?.authors.length ?? 0;
-
-      cells.add(
-        GestureDetector(
-          onTap: calDay != null ? () => _showDayDetail(calDay, calendar.partners) : null,
-          child: Container(
-            decoration: BoxDecoration(
-              color: isComplete
-                  ? NeuColors.primary.withValues(alpha: 0.15)
-                  : authorCount > 0
-                      ? Colors.orange.withValues(alpha: 0.1)
-                      : null,
-              shape: BoxShape.circle,
-              border: isToday
-                  ? Border.all(color: NeuColors.primary, width: 2)
-                  : null,
-            ),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$day',
-                    style: AppTextStyles.bodyMd.copyWith(
-                      color: isComplete
-                          ? NeuColors.primary
-                          : NeuColors.onSurface,
-                      fontWeight:
-                          isToday ? FontWeight.w700 : FontWeight.w400,
-                    ),
-                  ),
-                  if (authorCount > 0)
-                    Container(
-                      width: 4,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 2),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isComplete
-                            ? NeuColors.primary
-                            : Colors.orange,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return NeuWell(
-      padding: const EdgeInsets.all(12),
-      child: GridView.count(
-        crossAxisCount: 7,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
-        childAspectRatio: 1,
-        children: cells,
-      ),
-    );
-  }
-
-  Widget _buildPartnerLegend(StreakCalendar calendar) {
-    if (calendar.partners.isEmpty) return const SizedBox.shrink();
-
-    return NeuWell(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return FutureBuilder(
+      future: _calendar,
+      // Until another month is there, what was known stays.
+      builder: (context, snapshot) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Legend',
-            style: AppTextStyles.labelCaps.copyWith(
-              color: NeuColors.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 16,
-            runSpacing: 4,
-            children: [
-              _legendDot(NeuColors.primary, 'Both posted'),
-              _legendDot(Colors.orange, 'One posted'),
-              _legendDot(
-                  NeuColors.onSurfaceVariant.withValues(alpha: 0.3), 'Missed'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: NeuColors.outlineVariant),
-          const SizedBox(height: 12),
-          ...calendar.partners.map((p) {
-            final color = p.favoriteColor != null &&
-                    p.favoriteColor!.replaceFirst('#', '').length == 6
-                ? Color(int.parse(
-                    'FF${p.favoriteColor!.replaceFirst('#', '')}',
-                    radix: 16))
-                : NeuColors.primary;
-
-            int daysPosted = 0;
-            for (final d in calendar.days) {
-              if (d.authors.contains(p.userId)) daysPosted++;
-            }
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: color,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      style: AppTextStyles.bodyMd.copyWith(
-                        color: NeuColors.onSurface,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '$daysPosted days',
-                    style: AppTextStyles.labelCaps.copyWith(
-                      color: NeuColors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
+          _monthNav(),
+          const SizedBox(height: 8),
+          if (snapshot.hasError)
+            TextButton(
+              onPressed: () => _changeMonth(0),
+              child: const Text('Couldn’t load this month. Try again'),
+            )
+          else
+            _stats(snapshot.data),
+          const SizedBox(height: 16),
+          _days(snapshot.data),
+          const SizedBox(height: 16),
+          _legend(snapshot.data),
         ],
       ),
     );
   }
 
-  Widget _legendDot(Color color, String label) {
+  Widget _monthNav() {
+    final isNow = _month.year == _today.year && _month.month == _today.month;
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        IconButton(
+          tooltip: 'Previous month',
+          onPressed: () => _changeMonth(-1),
+          icon: const Icon(Icons.chevron_left_rounded, size: 28),
+          color: NeuColors.onSurface,
         ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: AppTextStyles.labelCaps.copyWith(
-            color: NeuColors.onSurfaceVariant,
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatMonth(_month),
+              style:
+                  AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
+            ),
           ),
+        ),
+        IconButton(
+          tooltip: 'Next month',
+          onPressed: isNow ? null : () => _changeMonth(1),
+          icon: const Icon(Icons.chevron_right_rounded, size: 28),
+          color: NeuColors.onSurface,
+          disabledColor: NeuColors.outlineVariant,
         ),
       ],
     );
   }
 
-  void _showDayDetail(
-      StreakCalendarDay day, List<StreakCalendarPartner> partners) {
-    final date = DateTime.parse(day.date);
-    final monthNames = [
-      '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    final dayLabel = '${monthNames[date.month]} ${date.day}';
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: NeuColors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  day.isComplete
-                      ? Icons.check_circle_rounded
-                      : day.authors.isNotEmpty
-                          ? Icons.info_outline_rounded
-                          : Icons.cancel_rounded,
-                  color: day.isComplete
-                      ? NeuColors.primary
-                      : day.authors.isNotEmpty
-                          ? Colors.orange
-                          : NeuColors.onSurfaceVariant,
-                  size: 22,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  dayLabel,
-                  style: AppTextStyles.headlineSm.copyWith(
-                    color: NeuColors.onSurface,
+  Widget _stats(StreakCalendar? calendar) => Row(
+        children: [
+          for (final (i, (name, count)) in [
+            ('Now', calendar?.currentStreak),
+            ('Best', calendar?.longestStreak),
+            ('In all', calendar?.totalCompleteDays),
+          ].indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(
+              child: MergeSemantics(
+                child: NeuWell(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                  child: Column(
+                    children: [
+                      Text(
+                        '${count ?? '–'}',
+                        style: AppTextStyles.headlineLgMobile.copyWith(
+                          color:
+                              i == 0 ? NeuColors.primary : NeuColors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        name,
+                        style: AppTextStyles.labelCaps
+                            .copyWith(color: NeuColors.onSurfaceVariant),
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
-                if (day.isComplete)
-                  Text(
-                    'Streak day!',
-                    style: AppTextStyles.labelCaps.copyWith(
-                      color: NeuColors.primary,
-                      fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      );
+
+  Widget _days(StreakCalendar? calendar) {
+    final days = {
+      for (final day in calendar?.days ?? const <StreakCalendarDay>[])
+        day.date: day
+    };
+    final before = weekOrder.indexOf(_month.weekday);
+    final count = DateTime(_month.year, _month.month + 1, 0).day;
+    return NeuWell(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: [
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                for (final weekday in weekOrder)
+                  Expanded(
+                    child: Text(
+                      weekdayNames[weekday - 1][0],
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.labelCaps
+                          .copyWith(color: NeuColors.onSurfaceVariant),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 16),
-            ...partners.map((p) {
-              final posted = day.authors.contains(p.userId);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+          ),
+          const SizedBox(height: 4),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 7, mainAxisExtent: 44),
+            itemCount: before + count,
+            itemBuilder: (context, i) {
+              if (i < before) return const SizedBox.shrink();
+              final date = DateTime(_month.year, _month.month, i - before + 1);
+              return _day(date, days[isoDay(date)], calendar);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _day(DateTime date, StreakCalendarDay? day, StreakCalendar? calendar) {
+    final isToday = date == _today;
+    final color = switch (day) {
+      StreakCalendarDay(isComplete: true) => NeuColors.primary,
+      StreakCalendarDay(authors: [_, ...]) => NeuColors.tertiary,
+      _ => null,
+    };
+    final who = [
+      for (final partner in calendar?.partners ?? const <StreakCalendarPartner>[])
+        if (day?.authors.contains(partner.userId) ?? false) partner.name
+    ];
+    return Pressable(
+      label: [
+        '${weekdayNames[date.weekday - 1]} ${formatDate(date)}',
+        if (isToday) 'today',
+        ...who,
+      ].join(', '),
+      radius: 22,
+      onTap: color == null ? null : () => _showDay(date, day!, calendar!),
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color?.withValues(alpha: 0.15),
+          shape: BoxShape.circle,
+          border: isToday ? Border.all(color: NeuColors.primary, width: 2) : null,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${date.day}',
+                style: AppTextStyles.bodyMd.copyWith(
+                  color: color ?? NeuColors.onSurface,
+                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+              // One dot for each of you who took part.
+              if (color != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < (day!.isComplete ? 2 : 1); i++)
+                      _dot(color, size: 4),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dot(Color color, {double size = 8}) => Container(
+        width: size,
+        height: size,
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      );
+
+  Widget _legend(StreakCalendar? calendar) {
+    final small =
+        AppTextStyles.labelCaps.copyWith(color: NeuColors.onSurfaceVariant);
+    return NeuWell(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              for (final (color, text) in const [
+                (NeuColors.primary, 'Both of you'),
+                (NeuColors.tertiary, 'One of you'),
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _dot(color),
+                    const SizedBox(width: 4),
+                    Text(text, style: small),
+                  ],
+                ),
+            ],
+          ),
+          for (final partner
+              in calendar?.partners ?? const <StreakCalendarPartner>[])
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      partner.name,
+                      style: AppTextStyles.bodyMd
+                          .copyWith(color: NeuColors.onSurface),
+                    ),
+                  ),
+                  Text(
+                    switch (calendar!.days
+                        .where((day) => day.authors.contains(partner.userId))
+                        .length) {
+                      1 => '1 day',
+                      final days => '$days days',
+                    },
+                    style: small,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showDay(DateTime date, StreakCalendarDay day, StreakCalendar calendar) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: NeuColors.surfaceContainerHigh,
+      builder: (_) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                formatShortDate(date),
+                style: AppTextStyles.headlineSm
+                    .copyWith(color: NeuColors.onSurface),
+              ),
+            ),
+            for (final partner in calendar.partners)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
                 child: Row(
                   children: [
-                    Icon(
-                      posted
-                          ? Icons.check_circle_rounded
-                          : Icons.cancel_rounded,
-                      color: posted ? NeuColors.primary : NeuColors.error,
-                      size: 20,
-                    ),
+                    Tick(done: day.authors.contains(partner.userId)),
                     const SizedBox(width: 8),
-                    Text(
-                      p.name,
-                      style: AppTextStyles.bodyMd.copyWith(
-                        color: NeuColors.onSurface,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      posted ? 'Posted' : 'Missed',
-                      style: AppTextStyles.labelCaps.copyWith(
-                        color: posted
-                            ? NeuColors.primary
-                            : NeuColors.onSurfaceVariant,
+                    Expanded(
+                      child: Text(
+                        day.authors.contains(partner.userId)
+                            ? '${partner.name} took part'
+                            : '${partner.name} did not take part',
+                        style: AppTextStyles.bodyMd
+                            .copyWith(color: NeuColors.onSurface),
                       ),
                     ),
                   ],
                 ),
-              );
-            }),
-            const SizedBox(height: 8),
+              ),
           ],
         ),
       ),

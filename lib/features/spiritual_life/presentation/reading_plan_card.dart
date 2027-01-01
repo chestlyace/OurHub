@@ -1,452 +1,271 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/confirm_delete.dart';
-import 'package:ourhub/shared/widgets/neu_button.dart';
-import 'package:ourhub/shared/widgets/neu_card.dart';
-import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
-import 'package:ourhub/shared/widgets/neu_toggle.dart';
-import 'package:ourhub/shared/widgets/neu_well.dart';
-import 'package:ourhub/shared/widgets/try_save.dart';
-import '../../../core/providers/couple_provider.dart';
-import '../../../core/services/push_reminders.dart';
+
+import '../../../shared/dates.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/confirm.dart';
+import '../../../shared/widgets/neu_card.dart';
+import '../../../shared/widgets/neu_progress_bar.dart';
+import '../../../shared/widgets/reveal.dart';
+import '../../../shared/widgets/try_save.dart';
 import '../data/spiritual_life_providers.dart';
+import '../domain/bible.dart';
 import '../domain/reading_plan.dart';
 import 'add_reading_plan_sheet.dart';
+import 'chapter_notes_sheet.dart';
+import 'chapter_row.dart';
+import 'row_window.dart';
+import 'sheets.dart';
+import 'small_parts.dart';
 
+/// Today's chapters. The others are behind a button, from today on.
 class ReadingPlanCard extends ConsumerStatefulWidget {
   const ReadingPlanCard({super.key, required this.plan});
   final ReadingPlan plan;
 
   @override
-  ConsumerState<ReadingPlanCard> createState() => _ReadingPlanCardState();
+  ConsumerState<ReadingPlanCard> createState() => ReadingPlanCardState();
 }
 
-class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
-  bool _expanded = false;
-  List<ReadingChapter> _chapters = [];
-  bool _loading = false;
+class ReadingPlanCardState extends ConsumerState<ReadingPlanCard>
+    with AutomaticKeepAliveClientMixin {
+  bool _open = false;
 
-  ReadingPlansNotifier get _notifier => ref.read(readingPlansProvider.notifier);
+  /// How often the user asked for the first chapter to catch up on, since the
+  /// card was opened.
+  int _catchUps = 0;
 
-  Future<void> _loadChapters() async {
-    setState(() => _loading = _chapters.isEmpty);
+  /// Stays while the card closes.
+  List<ReadingChapter> _chapters = const [];
+
+  ReadingPlan get _plan => widget.plan;
+
+  late final _provider = readingChaptersProvider(_plan.id);
+
+  @override
+  bool get wantKeepAlive => _open;
+
+  void _setOpen(bool open) {
+    setState(() => _open = open);
+    updateKeepAlive();
+  }
+
+  void open() => _setOpen(true);
+
+  void _openOrClose() {
+    if (!_open) _catchUps = 0;
+    _setOpen(!_open);
+  }
+
+  void _catchUp() {
+    _catchUps++;
+    _setOpen(true);
+  }
+
+  /// Keeps the chapters loaded until [save] is done, also when they are not
+  /// shown or this card is gone, as after the phone was turned.
+  Future<void> _change(
+      ProviderContainer container,
+      Future<void> Function(ReadingChaptersNotifier chapters) save) async {
+    final kept = container.listen(_provider, (_, _) {});
     try {
-      _chapters = await _notifier.chapters(widget.plan.id);
+      await save(container.read(_provider.notifier));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      kept.close();
     }
   }
 
-  Future<void> _change(Future<void> Function() save) =>
-      trySave(context, () async {
-        await save();
-        if (mounted) await _loadChapters();
-      });
+  void _toggle(ReadingChapter chapter) => trySave(
+      context,
+      () => ref
+          .read(readingPlansProvider.notifier)
+          .toggleChapter(_plan.id, chapter));
 
-  Future<void> _editPlan() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => AddReadingPlanSheet(
-        initial: widget.plan,
-        onSubmit: ({
-          required title,
-          required sourceType,
-          required totalChapters,
-          required startDate,
-          required endDate,
-        }) =>
-            _notifier.update(
-          widget.plan.id,
-          title: title,
-          sourceType: sourceType,
-          totalChapters: totalChapters,
-          startDate: startDate,
-          endDate: endDate,
-        ),
+  void _editNotes(ReadingChapter chapter, String name) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    showSheet(
+      context,
+      ChapterNotesSheet(
+        chapter: name,
+        notes: chapter.notes,
+        onSave: (notes) => _change(
+            container, (chapters) => chapters.saveNotes(chapter, notes)),
       ),
     );
   }
 
-  void _showPlanMenu() {
-    showModalBottomSheet<void>(
+  Future<void> _move(ReadingChapter chapter, String name) async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
       context: context,
-      backgroundColor: NeuColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_outlined,
-                    color: NeuColors.onSurface),
-                title: Text('Edit plan',
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: NeuColors.onSurface)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _editPlan();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline,
-                    color: Colors.redAccent),
-                title: Text('Delete plan',
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: Colors.redAccent)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _confirmDeletePlan();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+      firstDate: now,
+      lastDate: DateTime(now.year + 1, now.month, now.day),
+      helpText: 'Move $name to',
     );
+    if (day == null || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    await trySave(
+        context,
+        () => _change(
+            container, (chapters) => chapters.reschedule(chapter, day)));
   }
 
-  Future<void> _confirmDeletePlan() async {
+  Future<void> _delete() async {
     final confirmed = await confirmDelete(
       context,
-      title: 'Delete plan?',
-      message:
-          'This will remove the reading plan and its chapters for both of you.',
+      title: 'Delete ${_plan.title}?',
+      message: 'This plan, its ticks and its notes go for both of you.',
     );
     if (!confirmed || !mounted) return;
-    await trySave(context, () => _notifier.remove(widget.plan.id));
+    await trySave(context,
+        () => ref.read(readingPlansProvider.notifier).remove(_plan.id));
   }
 
   @override
   Widget build(BuildContext context) {
-    final plan = widget.plan;
+    super.build(context);
+    final plan = _plan;
+    final today = dayOf(DateTime.now());
+    final loaded = _open ? ref.watch(_provider) : null;
+    _chapters = loaded?.valueOrNull ?? _chapters;
+    final quiet =
+        AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurfaceVariant);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: NeuCard(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GestureDetector(
-              onTap: () {
-                setState(() => _expanded = !_expanded);
-                if (_expanded && _chapters.isEmpty) {
-                  trySave(context, _loadChapters);
-                }
-              },
-              child: Row(children: [
+            Row(
+              children: [
                 Expanded(
-                    child: Text(plan.title,
-                        style: AppTextStyles.headlineSm
-                            .copyWith(color: NeuColors.onSurface))),
-                Text('${plan.doneChapters}/${plan.totalChapters}',
-                    style: AppTextStyles.labelCaps
-                        .copyWith(color: NeuColors.onSurfaceVariant)),
-                IconButton(
-                  icon: const Icon(Icons.more_horiz,
-                      color: NeuColors.onSurface, size: 22),
-                  onPressed: _showPlanMenu,
-                ),
-                if (ref.watch(remindersAvailableProvider)) ...[
-                  const SizedBox(width: 4),
-                  NeuToggle(
-                    value: plan.reminderEnabled,
-                    onChanged: (val) => trySave(
-                        context, () => _notifier.setReminder(plan, val)),
+                  child: Text(
+                    plan.title,
+                    style: AppTextStyles.headlineSm
+                        .copyWith(color: NeuColors.onSurface),
                   ),
-                ],
-              ]),
+                ),
+                ItemMenuButton(
+                  name: plan.title,
+                  onEdit: () =>
+                      showSheet(context, AddReadingPlanSheet(initial: plan)),
+                  onDelete: _delete,
+                ),
+              ],
+            ),
+            NeuProgressBar(progress: plan.progressPct.toDouble()),
+            const SizedBox(height: 8),
+            Text('${plan.doneChapters} of ${plan.totalChapters} chapters',
+                style: quiet),
+            ReminderRow(
+              about: plan.title,
+              value: plan.reminderEnabled,
+              onChanged: (enabled) => trySave(
+                  context,
+                  () => ref
+                      .read(readingPlansProvider.notifier)
+                      .setReminder(plan, enabled)),
             ),
             const SizedBox(height: 8),
-            NeuProgressBar(progress: plan.progressPct.toDouble()),
-            if (_expanded) ...[
-              const SizedBox(height: 12),
-              if (_loading)
-                const Center(child: CircularProgressIndicator(color: NeuColors.primary))
-              else
-                ..._chapters.map((c) => _chapterRow(c)),
-            ],
+            if (plan.today.isEmpty)
+              Text(_noneToday(today), style: quiet)
+            else
+              RowWindow(
+                count: plan.today.length,
+                shown: 6,
+                itemBuilder: (i) => _row(plan.today[i], today),
+              ),
+            if (plan.behind > 0)
+              Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    plan.behind == 1
+                        ? 'You have 1 reading to catch up on.'
+                        : 'You have ${plan.behind} readings to catch up on.',
+                    style: quiet,
+                  ),
+                  QuietButton(
+                    'Go to the first',
+                    label: 'Go to the first reading to catch up on, '
+                        '${plan.title}',
+                    onTap: _catchUp,
+                  ),
+                ],
+              ),
+            if (loaded != null && loaded.hasError && !loaded.hasValue)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: QuietButton(
+                  'Couldn’t load the chapters. Try again',
+                  onTap: () => ref.read(_provider.notifier).load(),
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: MoreButton(
+                  _open ? 'Show fewer chapters' : 'Show all chapters',
+                  about: plan.title,
+                  open: _open,
+                  onTap: _openOrClose,
+                ),
+              ),
+            Reveal(
+              open: loaded?.hasValue ?? false,
+              child: _others(today),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Future<void> _editChapterNotes(ReadingChapter c) async {
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: NeuColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _ChapterNotesSheet(
-        chapter: c,
-        startEditing: (c.notes ?? '').isEmpty,
-      ),
-    );
-    if (result == null || !mounted) return;
-    await _change(() => _notifier.saveChapterNotes(widget.plan.id,
-        c.chapterNumber, result.trim().isEmpty ? null : result.trim()));
+  String _noneToday(DateTime today) {
+    if (_plan.doneChapters == _plan.totalChapters) return 'Read together.';
+    if (_plan.startDate.isAfter(today)) {
+      return 'Starts ${formatShortDate(_plan.startDate)}.';
+    }
+    return 'Nothing to read today.';
   }
 
-  Widget _tick(String who, bool done) => Tooltip(
-        message: who,
-        child: Icon(done ? Icons.check_circle : Icons.circle_outlined,
-            color: done ? NeuColors.primary : NeuColors.onSurfaceVariant,
-            size: 18),
-      );
-
-  Widget _chapterRow(ReadingChapter c) {
-    final statusColor = c.status == ChapterStatus.done
-        ? NeuColors.primary
-        : c.status == ChapterStatus.missed
-            ? NeuColors.error
-            : c.status == ChapterStatus.rescheduled
-                ? NeuColors.tertiary
-                : NeuColors.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: NeuWell(
-        borderRadius: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(children: [
-          _tick('You', c.mineDone),
-          const SizedBox(width: 4),
-          _tick(ref.watch(currentPartnerProvider)?.name ?? 'Partner',
-              c.partnerDone),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    'Chapter ${c.chapterNumber}',
-                    style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface)),
-                Text(
-                    'Due ${c.effectiveDueDate.toLocal().toString().split(' ')[0]}',
-                    style: AppTextStyles.labelCaps.copyWith(color: NeuColors.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(9999),
-                border: Border.all(color: statusColor.withValues(alpha: 0.4))),
-            child: Text(c.status.name,
-                style: AppTextStyles.labelCaps.copyWith(color: statusColor)),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            icon: Icon(
-              c.notes == null || c.notes!.isEmpty
-                  ? Icons.sticky_note_2_outlined
-                  : Icons.sticky_note_2,
-              size: 18,
-              color: (c.notes == null || c.notes!.isEmpty)
-                  ? NeuColors.onSurfaceVariant
-                  : NeuColors.tertiary,
-            ),
-            onPressed: () => _editChapterNotes(c),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: c.mineDone ? 'Undo' : 'Mark as read',
-            icon: Icon(c.mineDone ? Icons.undo : Icons.check, size: 18),
-            onPressed: () =>
-                _change(() => _notifier.toggleChapter(widget.plan.id, c)),
-          ),
-          if (c.status == ChapterStatus.missed)
-            IconButton(
-              icon: const Icon(Icons.schedule, size: 18),
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: DateTime.now().add(const Duration(days: 1)),
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
-                );
-                if (picked == null || !mounted) return;
-                await _change(() => _notifier.rescheduleChapter(
-                    widget.plan.id, c.chapterNumber, picked));
-              },
-            ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _ChapterNotesSheet extends StatefulWidget {
-  const _ChapterNotesSheet({required this.chapter, this.startEditing = false});
-  final ReadingChapter chapter;
-  final bool startEditing;
-
-  @override
-  State<_ChapterNotesSheet> createState() => _ChapterNotesSheetState();
-}
-
-class _ChapterNotesSheetState extends State<_ChapterNotesSheet> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.chapter.notes ?? '');
-  late bool _editing = widget.startEditing;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _editing ? _buildEdit(context) : _buildRead(context);
-  }
-
-  Widget _buildRead(BuildContext context) {
-    final c = widget.chapter;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Notes for Chapter ${c.chapterNumber}',
-              style:
-                  AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-          const SizedBox(height: 4),
-          Text('Shared between you and your partner.',
-              style: AppTextStyles.labelCaps
-                  .copyWith(color: NeuColors.onSurfaceVariant)),
-          const SizedBox(height: 16),
-          NeuWell(
-            borderRadius: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: SelectableText(
-              c.notes ?? '',
-              style: AppTextStyles.bodyLg
-                  .copyWith(color: NeuColors.onSurface, height: 1.6),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: NeuButton(
-                  expanded: true,
-                  circle: false,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  color: NeuColors.surfaceContainerHigh,
-                  onTap: () => Navigator.pop(context, null),
-                  child: Text('Close',
-                      style: AppTextStyles.bodyMd
-                          .copyWith(color: NeuColors.onSurfaceVariant)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: NeuButton(
-                  expanded: true,
-                  circle: false,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  color: NeuColors.primary,
-                  onTap: () => setState(() => _editing = true),
-                  child: Text('Edit',
-                      style: AppTextStyles.bodyMd.copyWith(
-                          color: NeuColors.onPrimary,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+  /// All but today's, which are above.
+  Widget _others(DateTime today) {
+    final above = {for (final chapter in _plan.today) chapter.chapterNumber};
+    final others = [
+      for (final chapter in _chapters)
+        if (!above.contains(chapter.chapterNumber)) chapter
+    ];
+    final next = others.indexWhere((c) => !c.dueDate.isBefore(today));
+    final from = _catchUps > 0
+        ? others.indexWhere((c) => !c.mineDone && isLate(c, today))
+        : next == -1
+            ? others.length - 6
+            : next - 2;
+    return RowWindow(
+      key: ValueKey(_catchUps),
+      count: others.length,
+      from: max(0, from),
+      shown: 8,
+      comesIntoView: _catchUps > 0,
+      itemBuilder: (i) => _row(others[i], today),
     );
   }
 
-  Widget _buildEdit(BuildContext context) {
-    final c = widget.chapter;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Notes for Chapter ${c.chapterNumber}',
-              style:
-                  AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface)),
-          const SizedBox(height: 4),
-          Text('Shared between you and your partner.',
-              style: AppTextStyles.labelCaps
-                  .copyWith(color: NeuColors.onSurfaceVariant)),
-          const SizedBox(height: 16),
-          NeuWell(
-            borderRadius: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: TextField(
-              controller: _controller,
-              minLines: 2,
-              maxLines: 5,
-              maxLength: 2000,
-              style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurface),
-              decoration: const InputDecoration(
-                hintText: 'What did you read together today?',
-                border: InputBorder.none,
-                counterText: '',
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: NeuButton(
-                  expanded: true,
-                  circle: false,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  color: NeuColors.surfaceContainerHigh,
-                  onTap: () => Navigator.pop(context, null),
-                  child: Text('Cancel',
-                      style: AppTextStyles.bodyMd
-                          .copyWith(color: NeuColors.onSurfaceVariant)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: NeuButton(
-                  expanded: true,
-                  circle: false,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  color: NeuColors.primary,
-                  onTap: () => Navigator.pop(context, _controller.text),
-                  child: Text('Save',
-                      style: AppTextStyles.bodyMd.copyWith(
-                          color: NeuColors.onPrimary,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
-          ),
-          if ((c.notes ?? '').isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context, ''),
-                child: Text('Clear notes',
-                    style: AppTextStyles.bodyMd
-                        .copyWith(color: NeuColors.error)),
-              ),
-            ),
-          ],
-        ],
-      ),
+  Widget _row(ReadingChapter chapter, DateTime today) {
+    final name = chapterName(_plan, chapter.chapterNumber);
+    return ChapterRow(
+      key: ValueKey(chapter.chapterNumber),
+      chapter: chapter,
+      name: name,
+      today: today,
+      onToggle: () => _toggle(chapter),
+      onNotes: () => _editNotes(chapter, name),
+      onMove: () => _move(chapter, name),
     );
   }
 }

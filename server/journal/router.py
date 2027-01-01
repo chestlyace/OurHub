@@ -1,3 +1,6 @@
+from calendar import isleap
+from datetime import date, datetime, time
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 import asyncpg
@@ -5,6 +8,7 @@ import asyncpg
 import database
 import streaks
 from auth.security import get_current_user
+from couples.members import couple_zone
 from database import get_db
 from journal import live, media
 from journal.entries import ENTRY_SELECT, fetch_entry, fetch_receipts, to_response
@@ -12,6 +16,9 @@ from models import (
     CreateJournalEntryRequest,
     EditJournalEntryRequest,
     JournalEntryResponse,
+    JournalMemoriesResponse,
+    JournalMood,
+    JournalMoodsResponse,
     JournalPageResponse,
     JournalReceipt,
     ReactionRequest,
@@ -173,6 +180,55 @@ async def search_entries(
         q,
     )
     return [to_response(r) for r in rows]
+
+
+@journal_router.get("/memories", response_model=JournalMemoriesResponse)
+async def memories(
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """What was written on this day in earlier years, newest first."""
+    couple_id = await _get_couple_id(db, user_id)
+    zone = await couple_zone(db, couple_id)
+    today = datetime.now(zone).date()
+    days = [f"{today:%m-%d}"]
+    if days == ["02-28"] and not isleap(today.year):
+        days.append("02-29")
+    rows = await db.fetch(
+        f"{ENTRY_SELECT} WHERE je.couple_id = $1 AND je.deleted_at IS NULL "
+        "AND (je.text <> '' OR je.voice_url IS NOT NULL OR cardinality(je.image_urls) > 0) "
+        "AND to_char(je.created_at AT TIME ZONE $2, 'MM-DD') = ANY($3) AND je.created_at < $4 "
+        "ORDER BY je.created_at DESC, je.id DESC LIMIT 20",
+        couple_id,
+        str(zone),
+        days,
+        datetime.combine(today, time(), zone),
+    )
+    return JournalMemoriesResponse(entries=[to_response(r) for r in rows])
+
+
+@journal_router.get("/moods", response_model=JournalMoodsResponse)
+async def moods(
+    month: int | None = Query(None, ge=1, le=12),
+    year: int | None = Query(None, ge=2020, le=2100),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """Every mood of a month, oldest first."""
+    couple_id = await _get_couple_id(db, user_id)
+    zone = await couple_zone(db, couple_id)
+    today = datetime.now(zone).date()
+    first = date(year or today.year, month or today.month, 1)
+    rows = await db.fetch(
+        "SELECT (created_at AT TIME ZONE $2)::date AS day, author_id AS user_id, mood, "
+        "id AS entry_id FROM journal_entries "
+        "WHERE couple_id = $1 AND deleted_at IS NULL AND mood <> '' "
+        "AND date_trunc('month', created_at AT TIME ZONE $2)::date = $3 ORDER BY created_at, id",
+        couple_id,
+        str(zone),
+        first,
+    )
+    return JournalMoodsResponse(moods=[JournalMood(**r) for r in rows])
 
 
 @journal_router.put("/receipts", status_code=204, response_class=Response)

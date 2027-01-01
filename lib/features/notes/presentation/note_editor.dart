@@ -12,8 +12,9 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../routing/app_lock.dart';
+import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/confirm_delete.dart';
+import '../../../shared/widgets/confirm.dart';
 import '../../../shared/widgets/neu_progress_bar.dart';
 import '../../../shared/widgets/try_save.dart';
 import '../../journal/data/chat_providers.dart';
@@ -1033,8 +1034,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
                 icon: Icon(icon, size: 22),
                 isSelected: on,
                 color: on ? NeuColors.primary : NeuColors.onSurfaceVariant,
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: onTap,
+                                onPressed: onTap,
               );
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

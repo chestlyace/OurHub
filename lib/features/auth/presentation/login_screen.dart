@@ -1,10 +1,28 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/providers/auth_provider.dart';
-import '../../../features/auth/data/auth_repository.dart';
-import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/neu_button.dart';
+import '../data/auth_repository.dart';
+import '../domain/models.dart';
+import 'reset_password_screen.dart';
+import 'widgets/auth_page.dart';
+import 'widgets/fields.dart';
+
+/// Signs in with what [request] answers. A new recovery code is set first: the
+/// auth gate shows it before anything else.
+Future<void> startSession(
+    WidgetRef ref, Future<TokenResponse> Function() request) async {
+  final code = ref.read(newRecoveryCodeProvider.notifier);
+  final auth = ref.read(authStateProvider.notifier);
+  final session = await request();
+  TextInput.finishAutofillContext();
+  code.state = session.recoveryCode;
+  await auth.refresh();
+}
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -13,153 +31,91 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
-  bool _isRegister = false;
-  String? _error;
+class _LoginScreenState extends ConsumerState<LoginScreen> with FormSending {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _isNew = false;
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_emailController.text.isEmpty || _passwordController.text.isEmpty) {
-      setState(() => _error = 'Please fill in all fields');
-      return;
-    }
-
-    if (_isRegister && _passwordController.text.length < 8) {
-      setState(() => _error = 'Password must be at least 8 characters');
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      final repo = ref.read(authRepositoryProvider);
-      if (_isRegister) {
-        await repo.register(_emailController.text, _passwordController.text);
-      } else {
-        await repo.login(_emailController.text, _passwordController.text);
-      }
-
-      await ref.read(authStateProvider.notifier).refresh();
-    } catch (e) {
-      setState(() => _error = errorMessage(e));
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
+  Future<void> _submit() {
+    final repo = ref.read(authRepositoryProvider);
+    final (email, password) = (_email.text, _password.text);
+    return send(
+      () => startSession(
+          ref,
+          () => _isNew
+              ? repo.register(email, password)
+              : repo.login(email, password)),
+      problem: emailProblem(email) ??
+          (_isNew
+              ? PasswordField.problem(password)
+              : password.isEmpty
+                  ? 'Enter your password.'
+                  : null),
+      explain: (error) => switch (error) {
+        DioException(response: Response(statusCode: 401)) =>
+          "That email and password don't match.",
+        DioException(response: Response(statusCode: 409)) =>
+          'This email already has an account. Sign in instead.',
+        _ => errorMessage(error),
+      },
+    );
   }
+
+  void _switch() => setState(() {
+        _isNew = !_isNew;
+        error = null;
+      });
+
+  void _forgot() => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ResetPasswordScreen(email: _email.text)));
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: NeuColors.background,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    _isRegister ? 'Create account' : 'Welcome back',
-                    style: TextStyle(
-                      color: NeuColors.onBackground,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  TextField(
-                    controller: _emailController,
-                    style: TextStyle(color: NeuColors.onBackground),
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
-                      labelText: 'Email',
-                      labelStyle: TextStyle(color: NeuColors.onSurfaceVariant),
-                      filled: true,
-                      fillColor: NeuColors.surfaceContainer,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _passwordController,
-                    style: TextStyle(color: NeuColors.onBackground),
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      labelStyle: TextStyle(color: NeuColors.onSurfaceVariant),
-                      filled: true,
-                      fillColor: NeuColors.surfaceContainer,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
-                  ],
-                  const SizedBox(height: 32),
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: NeuColors.primary,
-                      foregroundColor: NeuColors.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                            ),
-                          )
-                        : Text(
-                            _isRegister ? 'Sign up' : 'Sign in',
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _isRegister = !_isRegister;
-                      _error = null;
-                    }),
-                    child: Text(
-                      _isRegister
-                          ? 'Already have an account? Sign in'
-                          : "Don't have an account? Sign up",
-                      style: TextStyle(color: NeuColors.primary),
-                    ),
-                  ),
-                ],
+    return AuthPage(
+      title: _isNew ? 'Create account' : 'Welcome back',
+      children: [
+        AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EmailField(controller: _email),
+              const SizedBox(height: 16),
+              PasswordField(
+                controller: _password,
+                isNew: _isNew,
+                onDone: _submit,
               ),
-            ),
+            ],
           ),
         ),
-      ),
+        FormError(error),
+        MainButton(
+          label: _isNew ? 'Create account' : 'Sign in',
+          busy: busy,
+          onTap: _submit,
+        ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: busy ? null : _switch,
+          child: Text(
+            _isNew ? 'I have an account' : "I'm new here",
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (!_isNew)
+          TextButton(
+            onPressed: busy ? null : _forgot,
+            child: const Text('Forgot password?'),
+          ),
+      ],
     );
   }
 }

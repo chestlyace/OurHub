@@ -1,21 +1,21 @@
-import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app.dart' show homeTabProvider;
+import '../../../core/providers/navigation.dart';
+import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/app_page.dart';
 import '../../../shared/widgets/glass_nav_bar.dart';
-import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/neu_progress_bar.dart';
 import '../../../shared/widgets/neu_well.dart';
 import '../data/notes_providers.dart';
-import '../domain/note_edits.dart';
 import '../domain/note_page.dart';
 import 'note_editor.dart';
 import 'note_format.dart';
 import 'note_sheets.dart';
+import 'task_row.dart';
 
 /// The page beside the list, where there is room for both.
 final openNoteProvider = StateProvider<String?>((ref) => null);
@@ -23,7 +23,7 @@ final openNoteProvider = StateProvider<String?>((ref) => null);
 /// From this width on, the list and a page are side by side.
 const _twoPanes = 720.0;
 
-/// The second tab: every page the two share.
+/// Every page the two share.
 class NotesScreen extends ConsumerWidget {
   const NotesScreen({super.key});
 
@@ -89,7 +89,7 @@ class NotePageScreen extends ConsumerWidget {
             onClose: () {
               if (context.canPop()) return context.pop();
               // Opened from its address.
-              ref.read(homeTabProvider.notifier).state = 1;
+              ref.read(homeTabProvider.notifier).state = HomeTab.notes;
               context.go('/home');
             },
           ),
@@ -127,19 +127,6 @@ class _NoteListState extends ConsumerState<_NoteList> {
   Future<void> _create() async {
     final id = await showNewPage(context);
     if (id != null && mounted) widget.onOpen(id);
-  }
-
-  Future<void> _tick(NotePage page, NoteTask task, {required bool done}) async {
-    await ref.read(notesSyncProvider)?.edit(page.id, rebase: (now) {
-      // The page may have changed since the list was drawn.
-      final same = tasksOf(now.content)
-          .where((t) => t.text == task.text && t.done != done)
-          .toList()
-        ..sort((a, b) => (a.offset - task.offset)
-            .abs()
-            .compareTo((b.offset - task.offset).abs()));
-      return same.isEmpty ? Delta() : setTicked(same.first, done: done);
-    });
   }
 
   @override
@@ -192,13 +179,21 @@ class _NoteListState extends ConsumerState<_NoteList> {
       children: [
         ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 72),
+          padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 72),
           children: [
-            Semantics(
-              header: true,
-              child: Text('OurNotes',
-                  style: AppTextStyles.display
-                      .copyWith(color: NeuColors.onSurface)),
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text('OurNotes',
+                        style: AppTextStyles.headlineLg
+                            .copyWith(color: NeuColors.onSurface)),
+                  ),
+                ),
+                if (MediaQuery.sizeOf(context).width < wideWindow)
+                  const MyPicture(),
+              ],
             ),
             const SizedBox(height: 16),
             _buildSearch(),
@@ -260,17 +255,7 @@ class _NoteListState extends ConsumerState<_NoteList> {
         Positioned(
           right: 20,
           bottom: bottom,
-          child: Semantics(
-            button: true,
-            label: 'New page',
-            child: NeuButton(
-              onTap: _create,
-              size: 56,
-              color: NeuColors.primary,
-              child: const Icon(Icons.add,
-                  color: NeuColors.onPrimary, size: 28),
-            ),
-          ),
+          child: FloatingAdd(label: 'New page', onTap: _create),
         ),
       ],
     );
@@ -312,53 +297,11 @@ class _NoteListState extends ConsumerState<_NoteList> {
               style:
                   AppTextStyles.labelCaps.copyWith(color: NeuColors.primary)),
           for (final (page, task) in shown)
-            InkWell(
-              onTap: () => widget.onOpen(page.id),
-              child: Row(
-                children: [
-                  Semantics(
-                    label: 'Done: ${task.text}',
-                    child: Checkbox(
-                      value: false,
-                      onChanged: (_) {
-                        _tick(page, task, done: true);
-                        showUndo(context, 'Done: ${task.text}',
-                            () => _tick(page, task, done: false));
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(task.text.isEmpty ? 'Task' : task.text,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMd
-                                .copyWith(color: NeuColors.onSurface)),
-                        Text(page.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMd.copyWith(
-                                fontSize: 12,
-                                color: NeuColors.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    dueLabel(task.due!, hasTime: task.hasTime),
-                    style: AppTextStyles.bodyMd.copyWith(
-                      fontSize: 12,
-                      color: daysUntil(task.due!) < 0
-                          ? NeuColors.error
-                          : NeuColors.tertiary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  PersonAvatar(task.personId, size: 20),
-                ],
-              ),
+            TaskRow(
+              key: ValueKey('${page.id} ${task.offset}'),
+              page: page,
+              task: task,
+              onOpen: () => widget.onOpen(page.id),
             ),
           if (due.length > _dueShown)
             TextButton(

@@ -8,7 +8,7 @@ import '../../data/chat_providers.dart';
 import '../../data/media_store.dart';
 import '../../data/voice_player.dart';
 import '../../domain/chat_message.dart';
-import '../chat_format.dart';
+import '../../../../shared/dates.dart';
 
 /// Plays the voice note of a message.
 class VoiceNote extends ConsumerStatefulWidget {
@@ -63,7 +63,6 @@ class _VoiceNoteState extends ConsumerState<VoiceNote> {
         IconButton(
           onPressed: () => player.toggle(message),
           tooltip: playing ? 'Pause' : 'Play voice note',
-          visualDensity: VisualDensity.compact,
           icon: isCurrent && player.loading
               ? SizedBox.square(
                   dimension: 24,
@@ -85,6 +84,7 @@ class _VoiceNoteState extends ConsumerState<VoiceNote> {
           child: LayoutBuilder(
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
               onTapUp: isCurrent
                   ? (tap) => player.seek(
                       (tap.localPosition.dx / constraints.maxWidth).clamp(0, 1))
@@ -123,13 +123,15 @@ class _VoiceNoteState extends ConsumerState<VoiceNote> {
               ),
               Visibility.maintain(
                 visible: isCurrent,
-                child: GestureDetector(
-                  onTap: player.nextSpeed,
-                  child: Semantics(
-                    button: true,
-                    label: 'Playback speed',
+                child: Semantics(
+                  button: true,
+                  label: 'Playback speed',
+                  // The room around it belongs to it too.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: player.nextSpeed,
                     child: Container(
-                      margin: const EdgeInsets.only(top: 2),
+                      margin: const EdgeInsets.fromLTRB(0, 2, 0, 8),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(

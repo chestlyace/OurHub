@@ -45,11 +45,19 @@ class OurUser {
 }
 
 class CoupleWithUser {
-  const CoupleWithUser({required this.couple, required this.user, this.partner});
+  const CoupleWithUser({
+    required this.couple,
+    required this.user,
+    this.partner,
+    this.hasRecoveryCode = true,
+  });
 
   final Couple couple;
   final OurUser user;
   final OurUser? partner;
+
+  /// False for accounts from before there were recovery codes.
+  final bool hasRecoveryCode;
 
   factory CoupleWithUser.fromJson(Map<String, dynamic> json) {
     return CoupleWithUser(
@@ -58,6 +66,7 @@ class CoupleWithUser {
       partner: json['partner'] == null
           ? null
           : OurUser.fromJson(Map<String, dynamic>.from(json['partner'] as Map)),
+      hasRecoveryCode: json['has_recovery_code'] as bool? ?? true,
     );
   }
 }
@@ -67,17 +76,22 @@ class TokenResponse {
     required this.userId,
     required this.accessToken,
     required this.refreshToken,
+    this.recoveryCode,
   });
 
   final int userId;
   final String accessToken;
   final String refreshToken;
 
+  /// Only after signing up or choosing a new password with the last one.
+  final String? recoveryCode;
+
   factory TokenResponse.fromJson(Map<String, dynamic> json) {
     return TokenResponse(
       userId: json['user_id'] as int,
       accessToken: json['access_token'] as String,
       refreshToken: json['refresh_token'] as String,
+      recoveryCode: json['recovery_code'] as String?,
     );
   }
 }

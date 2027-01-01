@@ -1,6 +1,5 @@
+import '../../../shared/dates.dart';
 import 'partner_ticks.dart';
-
-enum OccurrenceStatus { pending, done, missed, rescheduled }
 
 class PrayerSchedule {
   const PrayerSchedule({
@@ -23,6 +22,17 @@ class PrayerSchedule {
   final int graceMinutes;
   final bool reminderEnabled;
 
+  PrayerSchedule withReminder(bool enabled) => PrayerSchedule(
+        id: id,
+        coupleId: coupleId,
+        createdBy: createdBy,
+        title: title,
+        weekdays: weekdays,
+        time: time,
+        graceMinutes: graceMinutes,
+        reminderEnabled: enabled,
+      );
+
   factory PrayerSchedule.fromJson(Map<String, dynamic> json) => PrayerSchedule(
         id: json['id'] as int,
         coupleId: json['couple_id'] as int,
@@ -40,7 +50,6 @@ class PrayerOccurrence with PartnerTicks {
     required this.occurrenceDate,
     required this.dueAt,
     required this.effectiveDueAt,
-    required this.status,
     required this.aDone,
     required this.bDone,
     required this.mySlot,
@@ -50,7 +59,6 @@ class PrayerOccurrence with PartnerTicks {
   final DateTime occurrenceDate;
   final DateTime dueAt;
   final DateTime effectiveDueAt;
-  final OccurrenceStatus status;
   @override
   final bool aDone;
   @override
@@ -59,22 +67,32 @@ class PrayerOccurrence with PartnerTicks {
   final String mySlot;
   final bool rescheduled;
 
+  /// Where it is now. Otherwise [effectiveDueAt] can't tell, because it has the
+  /// extra time to tick in it, which may end after midnight.
+  DateTime get day =>
+      rescheduled ? dayOf(effectiveDueAt.toLocal()) : occurrenceDate;
+
+  PrayerOccurrence withMine(bool done) {
+    final a = mySlot == 'a' ? done : aDone, b = mySlot == 'b' ? done : bDone;
+    return PrayerOccurrence(
+      occurrenceDate: occurrenceDate,
+      dueAt: dueAt,
+      effectiveDueAt: effectiveDueAt,
+      aDone: a,
+      bDone: b,
+      mySlot: mySlot,
+      rescheduled: rescheduled,
+    );
+  }
+
   factory PrayerOccurrence.fromJson(Map<String, dynamic> json) =>
       PrayerOccurrence(
         occurrenceDate: DateTime.parse(json['occurrence_date'] as String),
         dueAt: DateTime.parse(json['due_at'] as String),
         effectiveDueAt: DateTime.parse(json['effective_due_at'] as String),
-        status: _status(json['status'] as String),
         aDone: json['a_done'] as bool,
         bDone: json['b_done'] as bool,
         mySlot: json['my_slot'] as String,
         rescheduled: json['rescheduled'] as bool,
       );
-
-  static OccurrenceStatus _status(String s) => switch (s) {
-        'done' => OccurrenceStatus.done,
-        'missed' => OccurrenceStatus.missed,
-        'rescheduled' => OccurrenceStatus.rescheduled,
-        _ => OccurrenceStatus.pending,
-      };
 }

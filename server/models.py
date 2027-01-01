@@ -11,6 +11,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -51,6 +52,31 @@ class TokenResponse(BaseModel):
     refresh_token: str
 
 
+class RecoveryCodeResponse(BaseModel):
+    """Only its hash is kept, so this is the one time it can be shown."""
+
+    recovery_code: str
+
+
+class RecoverableTokenResponse(TokenResponse, RecoveryCodeResponse):
+    pass
+
+
+class PasswordRequest(BaseModel):
+    password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    recovery_code: str = Field(max_length=100)
+    new_password: str = Field(min_length=8)
+
+
 class RefreshTokenResponse(BaseModel):
     access_token: str
     refresh_token: str
@@ -69,6 +95,11 @@ class VerifyPinRequest(BaseModel):
 
 class ChangePinRequest(BaseModel):
     current_pin_hash: str
+    new_pin_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ResetPinRequest(BaseModel):
+    password: str
     new_pin_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -104,6 +135,7 @@ class CoupleWithUserResponse(BaseModel):
     couple: CoupleResponse
     user: UserResponse
     partner: UserResponse | None
+    has_recovery_code: bool
 
 
 JournalText = Annotated[str, Field(max_length=20_000)]
@@ -191,6 +223,21 @@ class JournalPageResponse(BaseModel):
     has_more: bool
     rev: int
     receipts: List[JournalReceipt]
+
+
+class JournalMemoriesResponse(BaseModel):
+    entries: List[JournalEntryResponse]
+
+
+class JournalMood(BaseModel):
+    day: date
+    user_id: int
+    mood: str
+    entry_id: int
+
+
+class JournalMoodsResponse(BaseModel):
+    moods: List[JournalMood]
 
 
 class StreakResponse(BaseModel):
@@ -367,6 +414,9 @@ class NoteAlertsResponse(BaseModel):
     rev: int
 
 
+Repeat = Literal["daily", "weekly", "monthly", "yearly"]
+
+
 class CreateCalendarEventRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     start_at: UtcDatetime
@@ -375,6 +425,8 @@ class CreateCalendarEventRequest(BaseModel):
     location: str | None = Field(None, max_length=300)
     is_major: bool = False
     reminder_lead_minutes: int | None = Field(None, ge=0, le=43200)
+    repeat: Repeat | None = None
+    repeat_until: date | None = None  # The last day it may fall on.
 
     @model_validator(mode="after")
     def _ends_after_start(self):
@@ -391,6 +443,8 @@ class UpdateCalendarEventRequest(BaseModel):
     location: str | None = Field(None, max_length=300)
     is_major: bool | None = None
     reminder_lead_minutes: int | None = Field(None, ge=0, le=43200)
+    repeat: Repeat | None = None
+    repeat_until: date | None = None
 
 
 class CalendarEventResponse(BaseModel):
@@ -405,6 +459,8 @@ class CalendarEventResponse(BaseModel):
     is_major: bool
     reminder_lead_minutes: int | None
     google_event_id: str | None
+    repeat: Repeat | None
+    repeat_until: date | None
 
 
 class CalendarEventListResponse(BaseModel):
@@ -428,7 +484,8 @@ class PrayerPointCreate(BaseModel):
 class PrayerPointUpdate(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     note: str | None = None
-    done: bool | None = None
+    done: bool | None = None  # Whether the caller prayed for it today.
+    answered: bool | None = None
 
 
 class PrayerPointResponse(BaseModel):
@@ -438,27 +495,37 @@ class PrayerPointResponse(BaseModel):
     author_name: str | None = None
     title: str
     note: str | None = None
-    done: bool  # computed: a_done AND b_done
+    done: bool  # a_done and b_done, which are about today
     a_done: bool
     b_done: bool
     my_slot: Slot
-    done_at: datetime | None = None
+    days_prayed: int
+    answered_at: datetime | None
     created_at: datetime
+
+
+def _wall_time(v: str) -> time:
+    try:
+        return time.fromisoformat(v)
+    except ValueError:
+        raise ValueError("time must be in HH:MM format")
+
+
+WallTime = Annotated[str, AfterValidator(_wall_time)]  # "HH:MM"
+Weekdays = Annotated[List[Annotated[int, Field(ge=0, le=6)]], Field(min_length=1)]
 
 
 class PrayerScheduleCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    weekdays: List[Annotated[int, Field(ge=0, le=6)]] = Field(min_length=1)
-    time: str  # "HH:MM"
+    weekdays: Weekdays
+    time: WallTime
     grace_minutes: int = Field(60, ge=0, le=1440)
 
-    @field_validator("time")
-    @classmethod
-    def _parse_time(cls, v: str) -> time:
-        try:
-            return time.fromisoformat(v)
-        except ValueError:
-            raise ValueError("time must be in HH:MM format")
+
+class PrayerScheduleUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    weekdays: Weekdays | None = None
+    time: WallTime | None = None
 
 
 class PrayerScheduleResponse(BaseModel):
@@ -492,12 +559,18 @@ class ReminderToggleRequest(BaseModel):
 
 
 # ---- Spiritual Life: Reading ----
+BIBLE_CHAPTERS = 1189
+# The plan's first chapter, counted from Genesis 1.
+FirstChapter = Annotated[int, Field(ge=1, le=BIBLE_CHAPTERS)]
+
+
 class ReadingPlanCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     source_type: Literal["bible", "book"]
     total_chapters: int = Field(ge=1, le=1500)
     start_date: date
     end_date: date
+    first_chapter: FirstChapter | None = None
 
     @model_validator(mode="after")
     def _ends_after_start(self):
@@ -512,20 +585,7 @@ class ReadingPlanUpdate(BaseModel):
     total_chapters: int | None = Field(None, ge=1, le=1500)
     start_date: date | None = None
     end_date: date | None = None
-
-
-class ReadingPlanResponse(BaseModel):
-    id: int
-    couple_id: int
-    created_by: int
-    title: str
-    source_type: str
-    total_chapters: int
-    start_date: date
-    end_date: date
-    reminder_enabled: bool
-    done_chapters: int
-    progress_pct: int
+    first_chapter: FirstChapter | None = None
 
 
 class ReadingChapterResponse(BaseModel):
@@ -540,12 +600,69 @@ class ReadingChapterResponse(BaseModel):
     notes: str | None = None
 
 
+class ReadingPlanResponse(BaseModel):
+    id: int
+    couple_id: int
+    created_by: int
+    title: str
+    source_type: str
+    total_chapters: int
+    start_date: date
+    end_date: date
+    reminder_enabled: bool
+    done_chapters: int
+    progress_pct: int
+    first_chapter: int | None
+    today: List[ReadingChapterResponse]
+    behind: int  # The caller's own chapters that are overdue.
+
+
 class ReadingNoteUpdate(BaseModel):
     notes: str | None
 
 
 class ReadingRescheduleRequest(BaseModel):
     to: date  # "YYYY-MM-DD"
+
+
+# ---- Question of the day ----
+class DailyQuestion(BaseModel):
+    day: date
+    question: str
+    my_answer: str | None
+    partner_answer: str | None  # Only once the caller has answered.
+    partner_answered: bool
+
+
+class DailyQuestionsResponse(BaseModel):
+    questions: List[DailyQuestion]
+    has_more: bool
+
+
+class AnswerRequest(BaseModel):
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=2000),
+        BeforeValidator(_storable),
+    ]
+    # The day the question was shown on, so an answer sent past midnight isn't given to the next.
+    day: date | None = None
+
+
+# ---- News of what the partner did ----
+class NewsItem(BaseModel):
+    id: int
+    kind: Literal["thinking", "event", "prayer", "reading", "question"]
+    text: str
+    tag: str
+    author_id: int
+    author_name: str
+    created_at: datetime
+
+
+class NewsResponse(BaseModel):
+    news: List[NewsItem]
+    last_id: int
 
 
 # ---- Push notifications ----
@@ -566,6 +683,8 @@ class PushSubscriptionCreate(BaseModel):
     timezone: TimeZoneName
     show_text: bool = False
     notes: bool = True
+    news: bool = True
+    prompts: bool = True
 
     @field_validator("endpoint")
     @classmethod

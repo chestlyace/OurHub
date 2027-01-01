@@ -1,30 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/features/calendar/domain/calendar_event.dart';
 
-CalendarEvent _event({
-  int id = 1,
-  required DateTime startAt,
-  DateTime? endAt,
-  bool allDay = false,
-  bool isMajor = false,
-  int? reminderLeadMinutes,
-  String? googleEventId,
-}) {
-  return CalendarEvent(
-    id: id,
-    coupleId: 1,
-    createdBy: 2,
-    title: 'Anniversary dinner',
-    startAt: startAt,
-    endAt: endAt,
-    allDay: allDay,
-    location: null,
-    isMajor: isMajor,
-    reminderLeadMinutes: reminderLeadMinutes,
-    googleEventId: googleEventId,
-  );
-}
-
 void main() {
   group('ReminderLead.fromMinutes', () {
     test('maps known lead times', () {
@@ -39,29 +15,6 @@ void main() {
       expect(ReminderLead.fromMinutes(null), ReminderLead.none);
       expect(ReminderLead.fromMinutes(45), ReminderLead.none);
       expect(ReminderLead.fromMinutes(-5), ReminderLead.none);
-    });
-  });
-
-  group('CalendarEvent.reminderFireAt', () {
-    final start = DateTime(2026, 8, 24, 18, 30);
-
-    test('returns null when no reminder is set', () {
-      expect(_event(startAt: start).reminderFireAt, isNull);
-    });
-
-    test('subtracts the lead time from the start', () {
-      expect(
-        _event(startAt: start, reminderLeadMinutes: 30).reminderFireAt,
-        DateTime(2026, 8, 24, 18),
-      );
-      expect(
-        _event(startAt: start, reminderLeadMinutes: 1440).reminderFireAt,
-        DateTime(2026, 8, 23, 18, 30),
-      );
-      expect(
-        _event(startAt: start, reminderLeadMinutes: 10080).reminderFireAt,
-        DateTime(2026, 8, 17, 18, 30),
-      );
     });
   });
 
@@ -120,26 +73,72 @@ void main() {
     });
   });
 
-  group('CalendarEvent.copyWith', () {
-    test('overrides provided fields only', () {
-      final original = _event(startAt: DateTime(2026, 9, 1, 9));
-      final updated = original.copyWith(title: 'Renamed');
+  group('CalendarEvent.occurrences', () {
+    List<DateTime> starts(EventRepeat? repeat, DateTime start,
+            {DateTime? until, required DateTime from, required DateTime to}) =>
+        [
+          for (final occurrence in CalendarEvent(
+            id: 1,
+            coupleId: 1,
+            title: 'Dinner',
+            startAt: start.toUtc(),
+            endAt: start.add(const Duration(hours: 2)).toUtc(),
+            repeat: repeat,
+            repeatUntil: until,
+          ).occurrences(from, to))
+            occurrence.start,
+        ];
 
-      expect(updated.id, original.id);
-      expect(updated.title, 'Renamed');
-      expect(updated.startAt, original.startAt);
-      expect(updated.allDay, isFalse);
+    test('once when it does not repeat', () {
+      final start = DateTime(2027, 1, 8, 19);
+      expect(
+          starts(null, start,
+              from: DateTime(2027, 1, 8), to: DateTime(2027, 1, 9)),
+          [start]);
+      expect(
+          starts(null, start,
+              from: DateTime(2027, 1, 9), to: DateTime(2028)),
+          isEmpty);
     });
 
-    test('clears nullable fields via clear flags', () {
-      final original = _event(
-        startAt: DateTime(2026, 9, 1, 9),
-        reminderLeadMinutes: 60,
-      );
-      final cleared = original.copyWith(clearLocation: true);
+    test('weekly up to and including its last day', () {
+      expect(
+          starts(EventRepeat.weekly, DateTime(2027, 1, 1, 19),
+              until: DateTime(2027, 1, 15),
+              from: DateTime(2027, 1, 2),
+              to: DateTime(2028)),
+          [DateTime(2027, 1, 8, 19), DateTime(2027, 1, 15, 19)]);
+    });
 
-      expect(cleared.reminderLeadMinutes, 60);
-      expect(cleared.location, isNull);
+    test('years later it is still on the right days', () {
+      expect(
+          starts(EventRepeat.daily, DateTime(2020, 1, 1, 7),
+              from: DateTime(2027, 1, 1), to: DateTime(2027, 1, 3)),
+          [DateTime(2027, 1, 1, 7), DateTime(2027, 1, 2, 7)]);
+      expect(
+          starts(EventRepeat.monthly, DateTime(2010, 1, 31),
+              from: DateTime(2027, 1, 1), to: DateTime(2027, 4, 1)),
+          [DateTime(2027, 1, 31), DateTime(2027, 2, 28), DateTime(2027, 3, 31)]);
+      expect(
+          starts(EventRepeat.yearly, DateTime(2024, 2, 29),
+              from: DateTime(2027, 1, 1), to: DateTime(2029, 1, 1)),
+          [DateTime(2027, 2, 28), DateTime(2028, 2, 29)]);
+    });
+
+    test('each time is as long as the first', () {
+      final event = CalendarEvent.fromJson({
+        'id': 1,
+        'couple_id': 1,
+        'title': 'Gym',
+        'start_at': '2027-01-01T08:00:00Z',
+        'end_at': '2027-01-01T09:30:00Z',
+        'repeat': 'daily',
+        'repeat_until': '2027-01-03',
+      });
+      final all = event.occurrences(DateTime(2026), DateTime(2028)).toList();
+      expect(all, hasLength(3));
+      expect(all.last.end!.difference(all.last.start),
+          const Duration(minutes: 90));
     });
   });
 }

@@ -1,5 +1,6 @@
 package com.example.ourhub
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// The fingerprint and face check needs a FragmentActivity.
+class MainActivity : FlutterFragmentActivity()

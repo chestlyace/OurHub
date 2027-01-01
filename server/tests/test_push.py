@@ -1,7 +1,7 @@
 import asyncio
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -11,6 +11,7 @@ from pywebpush import WebPushException
 from config import settings
 from journal import live
 from push import messages, reminders, send
+from questions.bank import question_of
 
 ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc"
 
@@ -38,10 +39,11 @@ async def _couple(client):
     return headers
 
 
-async def _subscribe(client, headers, endpoint=ENDPOINT, tz="UTC"):
+async def _subscribe(client, headers, endpoint=ENDPOINT, tz="UTC", **options):
     return await client.post(
         "/push/subscriptions",
-        json={"endpoint": endpoint, "p256dh": "key", "auth": "secret", "timezone": tz},
+        json={"endpoint": endpoint, "p256dh": "key", "auth": "secret", "timezone": tz,
+              "prompts": False, **options},
         headers=headers,
     )
 
@@ -306,6 +308,58 @@ async def test_other_couples_items_are_never_sent(client, db):
     )
     await _subscribe(client, eve)
     assert await _due(db, _utc(2027, 1, 4, 8, 0)) == []
+
+
+async def test_question_of_the_day_for_who_has_not_answered(client, db):
+    alice, bob = await _couple(client)
+    await _subscribe(client, alice, prompts=True, show_text=True)
+    await _subscribe(client, bob, endpoint=ENDPOINT + "2", prompts=True)
+    await _subscribe(client, bob, endpoint=ENDPOINT + "3")
+    await client.put("/questions/today", json={"text": "Yes"}, headers=bob)
+    asked = (await client.get("/questions/today", headers=alice)).json()
+    day = datetime.fromisoformat(asked["day"]).replace(tzinfo=timezone.utc)
+    nine, tomorrow = day + timedelta(hours=9), day + timedelta(days=1, hours=9)
+
+    def texts(due):
+        return sorted((d.endpoint[-1], d.tag, d.title, d.body) for d in due)
+
+    [only] = texts(await _due(db, nine))
+    assert only == ("c", "question", "Question of the day", asked["question"])
+    both = texts(await _due(db, tomorrow))
+    assert [d[0] for d in both] == ["2", "c"]
+    assert both[0][3] == "Today's question is ready" and both[1][3] != asked["question"]
+    assert await _due(db, nine + timedelta(minutes=1)) == []
+    await client.delete("/couples/me", headers=bob)
+    assert await _due(db, tomorrow) == []
+
+
+async def test_question_comes_at_nine_where_the_browser_is_for_the_couples_day(client, db):
+    alice, _ = await _couple(client)  # The couple is in Lagos.
+    await _subscribe(client, alice, tz="Pacific/Kiritimati", prompts=True, show_text=True)
+    # 09:00 on the 5th there is 20:00 on the 4th in Lagos.
+    [due] = await _due(db, _utc(2027, 1, 4, 19, 0))
+    couple_id = await db.fetchval("SELECT id FROM couples")
+    assert due.body == question_of(couple_id, date(2027, 1, 4))
+
+
+async def test_question_is_sent_once_a_day(client, sent):
+    alice, _ = await _couple(client)
+    await _subscribe(client, alice, prompts=True)
+    for day in (4, 4, 5):
+        await _send(_utc(2027, 1, day, 9, 0))
+    assert [json.loads(s["data"])["tag"] for s in sent] == ["question"] * 2
+
+
+async def test_subscription_choices_are_saved_and_default_to_on(client, db):
+    alice, _ = await _couple(client)
+    await client.post(
+        "/push/subscriptions",
+        json={"endpoint": ENDPOINT, "p256dh": "k", "auth": "s", "timezone": "UTC"}, headers=alice,
+    )
+    row = "SELECT notes, news, prompts FROM push_subscriptions"
+    assert tuple(await db.fetchrow(row)) == (True, True, True)
+    await _subscribe(client, alice, news=False, prompts=False)
+    assert tuple(await db.fetchrow(row)) == (True, False, False)
 
 
 # ---- Sending ----

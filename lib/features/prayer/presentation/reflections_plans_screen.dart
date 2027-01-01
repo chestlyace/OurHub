@@ -126,6 +126,7 @@ class _ReflectionsPlansScreenState extends State<ReflectionsPlansScreen> {
                   ),
                   const SizedBox(width: 12),
                   NeuToggle(
+                    label: 'Reminder',
                     value: _prayer1,
                     onChanged: (v) => setState(() => _prayer1 = v),
                   ),
@@ -193,6 +194,7 @@ class _ReflectionsPlansScreenState extends State<ReflectionsPlansScreen> {
                           ),
                           const SizedBox(width: 12),
                           NeuToggle(
+                            label: 'Reminder',
                             value: _prayer2,
                             onChanged: (v) => setState(() => _prayer2 = v),
                           ),
@@ -221,6 +223,7 @@ class _ReflectionsPlansScreenState extends State<ReflectionsPlansScreen> {
                     ),
                     const SizedBox(width: 12),
                     NeuToggle(
+                      label: 'Reminder',
                       value: _prayer3,
                       onChanged: (v) => setState(() => _prayer3 = v),
                     ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/theme/motion.dart';
 import '../../data/media_store.dart';
 import 'chat_photos.dart';
 
@@ -23,7 +24,7 @@ class PhotoViewer extends StatefulWidget {
       PageRouteBuilder(
         opaque: false,
         barrierColor: Colors.black,
-        transitionDuration: const Duration(milliseconds: 200),
+        transitionDuration: Motion.of(context, Motion.open),
         pageBuilder: (_, _, _) =>
             PhotoViewer(photos: photos, initialIndex: initialIndex),
         transitionsBuilder: (_, animation, _, child) =>
