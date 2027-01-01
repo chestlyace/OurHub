@@ -2,7 +2,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import Literal
 from uuid import uuid4
 
@@ -143,16 +143,24 @@ async def delete_files_of(entries: list[asyncpg.Record]) -> None:
             await _delete_files(entry)
 
 
-async def _delete_files(entry: asyncpg.Record) -> bool:
-    try:
-        for ref in entry["image_urls"] or []:
-            await asyncio.to_thread(_destroy, ref, "image")
-        if entry["voice_url"]:
-            await asyncio.to_thread(_destroy, entry["voice_url"], "video")
-    except Exception as e:
-        logger.warning("Could not delete files of entry %s: %s", entry["id"], type(e).__name__)
-        return False
-    return True
+async def delete_photos(refs: list[str]) -> bool:
+    return not settings.media_enabled or await _delete_files(
+        {"id": "of notes", "image_urls": refs, "voice_url": None}
+    )
+
+
+async def _delete_files(entry: Mapping) -> bool:
+    files = [(ref, "image") for ref in entry["image_urls"] or []]
+    if entry["voice_url"]:
+        files.append((entry["voice_url"], "video"))
+    all_gone = True
+    for ref, kind in files:
+        try:
+            await asyncio.to_thread(_destroy, ref, kind)
+        except Exception as e:
+            logger.warning("Could not delete files %s: %s", entry["id"], type(e).__name__)
+            all_gone = False
+    return all_gone
 
 
 async def run_purge(pool: asyncpg.Pool) -> None:

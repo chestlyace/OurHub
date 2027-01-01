@@ -30,19 +30,19 @@ class DueReminder:
     fire_at: datetime
 
 
-def _goal_fires_on(goal, day: date, tz: ZoneInfo) -> bool:
-    match goal["reminder_cadence"]:
+def _page_fires_on(page, day: date, tz: ZoneInfo) -> bool:
+    match page["reminder_cadence"]:
         case "daily":
             return True
         case "weekly":
             return day.weekday() == 0
         case _:
-            anchor = goal["created_at"].astimezone(tz).day
+            anchor = page["created_at"].astimezone(tz).day
             return day.day == min(anchor, monthrange(day.year, day.month)[1])
 
 
-def _goal_time(goal) -> time:
-    hour, minute = goal["reminder_hour"], goal["reminder_minute"]
+def _page_time(page) -> time:
+    hour, minute = page["reminder_hour"], page["reminder_minute"]
     return time(9 if hour is None else hour, minute or 0)
 
 
@@ -58,12 +58,12 @@ async def due_reminders(
 ) -> list[DueReminder]:
     """Reminders firing after [since], up to and including [until].
 
-    Goal, prayer and reading times are wall-clock times, so they are read in
+    Note, prayer and reading times are wall-clock times, so they are read in
     each browser's own timezone. The rules match the phone app's
     LocalReminderService.
     """
     subscriptions = await db.fetch(
-        "SELECT s.id, s.endpoint, s.p256dh, s.auth, s.timezone, m.couple_id "
+        "SELECT s.id, s.endpoint, s.p256dh, s.auth, s.timezone, s.user_id, m.couple_id "
         "FROM push_subscriptions s JOIN couple_members m ON m.user_id = s.user_id"
     )
     if not subscriptions:
@@ -79,11 +79,23 @@ async def due_reminders(
         "AND start_at - make_interval(mins => reminder_lead_minutes) <= $3",
         couples, since, until,
     )
-    goals = await _by_couple(
+    pages = await _by_couple(
         db,
-        "SELECT id, couple_id, title, reminder_cadence, reminder_hour, reminder_minute, created_at "
-        "FROM goals WHERE couple_id = ANY($1) AND reminder_cadence IS NOT NULL",
+        "SELECT id, couple_id, COALESCE(NULLIF(title, ''), 'Untitled') AS title, "
+        "reminder_cadence, reminder_hour, reminder_minute, created_at FROM note_pages "
+        "WHERE couple_id = ANY($1) AND reminder_cadence IS NOT NULL "
+        "AND deleted_at IS NULL AND NOT is_template",
         couples,
+    )
+    tasks = await _by_couple(
+        db,
+        "SELECT t.page_id || '-' || t.position AS id, p.couple_id, t.text, t.person_id, "
+        "t.due_on, t.remind_at, COALESCE(NULLIF(p.title, ''), 'Untitled') AS title "
+        "FROM note_tasks t JOIN note_pages p ON p.id = t.page_id "
+        "WHERE p.couple_id = ANY($1) AND NOT t.done AND t.remind_at IS NOT NULL "
+        "AND t.due_on BETWEEN $2 AND $3 AND p.deleted_at IS NULL AND NOT p.is_template",
+        # A day more on both sides, for browsers in other timezones.
+        couples, since.date() - timedelta(days=1), until.date() + timedelta(days=1),
     )
     prayers = await _by_couple(
         db,
@@ -125,9 +137,12 @@ async def due_reminders(
             def at(wall_time: time) -> datetime:
                 return datetime.combine(day, wall_time, tz).astimezone(timezone.utc)
 
-            for goal in goals[couple_id]:
-                if _goal_fires_on(goal, day, tz):
-                    add("goal", goal, f"Reminder: {goal['title']}", at(_goal_time(goal)))
+            for page in pages[couple_id]:
+                if _page_fires_on(page, day, tz):
+                    add("page", page, f"Reminder: {page['title']}", at(_page_time(page)))
+            for task in tasks[couple_id]:
+                if task["due_on"] == day and task["person_id"] in (None, sub["user_id"]):
+                    add("task", task, task["text"] or "A task is due", at(task["remind_at"]))
             for prayer in prayers[couple_id]:
                 if day.weekday() in prayer["weekdays"]:
                     add("prayer", prayer, "Time to pray together", at(prayer["time"]))

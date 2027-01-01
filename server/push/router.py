@@ -31,17 +31,18 @@ async def subscribe(
     db: asyncpg.Connection = Depends(get_db),
 ):
     await db.execute(
-        "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, timezone, show_text) "
-        "VALUES ($1, $2, $3, $4, $5, $6) "
+        "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, timezone, show_text, "
+        "notes) VALUES ($1, $2, $3, $4, $5, $6, $7) "
         "ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, "
         "p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, timezone = EXCLUDED.timezone, "
-        "show_text = EXCLUDED.show_text",
+        "show_text = EXCLUDED.show_text, notes = EXCLUDED.notes",
         user_id,
         body.endpoint,
         body.p256dh,
         body.auth,
         body.timezone,
         body.show_text,
+        body.notes,
     )
 
 
