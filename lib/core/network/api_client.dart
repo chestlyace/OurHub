@@ -3,12 +3,12 @@ import 'package:dio/dio.dart';
 import '../config/app_config.dart';
 import 'auth_interceptor.dart';
 
-final Dio apiDio = _createApiDio();
-
-Dio _createApiDio() {
+Dio createApiDio({required void Function() onSessionExpired}) {
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
       headers: const {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
@@ -17,7 +17,7 @@ Dio _createApiDio() {
   );
   dio.interceptors.addAll([
     AuthInterceptor(),
-    RefreshInterceptor(dio),
+    RefreshInterceptor(dio, onSessionExpired: onSessionExpired),
   ]);
   return dio;
 }

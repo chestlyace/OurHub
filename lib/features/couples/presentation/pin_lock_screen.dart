@@ -1,13 +1,12 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import 'package:ourhub/core/providers/couple_data.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
+import 'package:ourhub/features/auth/data/couple_repository.dart';
 import 'package:ourhub/routing/app_lock.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
@@ -35,38 +34,29 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _validatePin() async {
     setState(() => _isValidating = true);
-
-    final couple = ref.read(coupleWithUserProvider).valueOrNull?.couple;
-
-    if (couple == null) {
+    try {
+      await ref.read(coupleRepositoryProvider).verifyPin(_digits.join());
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Couple not found';
+        _error = pinErrorMessage(e);
+        _digits.clear();
         _isValidating = false;
       });
       return;
     }
-
-    final enteredPin = _digits.join();
-    final pinHash = sha256.convert(utf8.encode(enteredPin)).toString();
-
-    await Future.delayed(const Duration(milliseconds: 400));
-
     if (!mounted) return;
 
-    if (pinHash == couple.pinHash) {
-      final returnTo = ref.read(appLockProvider).unlock();
-      final router = GoRouter.of(context);
-      router.go('/home');
-      if (returnTo != null) {
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => router.push(returnTo));
-      }
-    } else {
-      setState(() {
-        _error = 'Incorrect PIN';
-        _digits.clear();
-        _isValidating = false;
-      });
+    final returnTo = ref.read(appLockProvider).unlock();
+    final router = GoRouter.of(context);
+    // Locked while in use: the screens below are still as they were left.
+    if (router.canPop()) return router.pop();
+
+    clearCoupleData(ref);
+    router.go('/home');
+    if (returnTo != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => router.push(returnTo));
     }
   }
 
@@ -142,7 +132,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       );
     }
 
-    return Scaffold(
+    return PopScope(
+      canPop: !Navigator.of(context).canPop(),
+      child: Scaffold(
       backgroundColor: NeuColors.background,
       body: SafeArea(
         child: Center(
@@ -195,6 +187,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

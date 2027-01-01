@@ -1,0 +1,114 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:ourhub/core/network/api_client.dart';
+
+/// Accepts only the access token "new"; [refresh] answers the refresh request.
+class _Server implements HttpClientAdapter {
+  _Server(this.refresh, {this.afterRefresh = 200});
+
+  final ResponseBody Function() refresh;
+  final int afterRefresh;
+  int refreshes = 0;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    if (options.path == '/auth/refresh') {
+      refreshes++;
+      return refresh();
+    }
+    return options.headers['Authorization'] == 'Bearer new'
+        ? _json(afterRefresh)
+        : _json(401);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _json(int status, [Object body = const {}]) =>
+    ResponseBody.fromString(jsonEncode(body), status, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+
+ResponseBody _newTokens() =>
+    _json(200, {'access_token': 'new', 'refresh_token': 'new-refresh'});
+
+void main() {
+  late int expired;
+
+  Dio client(_Server server) =>
+      createApiDio(onSessionExpired: () => expired++)
+        ..httpClientAdapter = server;
+
+  Future<String?> stored(String key) async =>
+      (await SharedPreferences.getInstance()).getString(key);
+
+  setUp(() {
+    expired = 0;
+    SharedPreferences.setMockInitialValues(
+        {'access_token': 'old', 'refresh_token': 'old-refresh', 'user_id': 1});
+  });
+
+  test('requests that fail together share one refresh', () async {
+    final server = _Server(_newTokens);
+    final dio = client(server);
+
+    final responses =
+        await Future.wait([dio.get('/a'), dio.get('/b'), dio.get('/c')]);
+
+    expect(responses.map((r) => r.statusCode), everyElement(200));
+    expect(server.refreshes, 1);
+    expect(await stored('refresh_token'), 'new-refresh');
+  });
+
+  test('losing the connection during a refresh keeps the session', () async {
+    final dio = client(_Server(() => throw const FormatException('offline')));
+
+    await expectLater(
+        dio.get('/a'),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', isNot(401))));
+
+    expect(await stored('refresh_token'), 'old-refresh');
+    expect(expired, 0);
+  });
+
+  test('a rejected refresh ends the session', () async {
+    final dio = client(_Server(() => _json(401)));
+
+    await expectLater(
+        dio.get('/a'),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 401)));
+
+    expect(await stored('access_token'), isNull);
+    expect(await stored('refresh_token'), isNull);
+    expect(expired, 1);
+  });
+
+  test('an error after refreshing is passed on and keeps the session',
+      () async {
+    final dio = client(_Server(_newTokens, afterRefresh: 500));
+
+    await expectLater(
+        dio.get('/a'),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 500)));
+
+    expect(await stored('access_token'), 'new');
+    expect(expired, 0);
+  });
+
+  test('requests do not wait forever', () {
+    final options = client(_Server(_newTokens)).options;
+    expect(options.connectTimeout, isNotNull);
+    expect(options.receiveTimeout, isNotNull);
+  });
+}

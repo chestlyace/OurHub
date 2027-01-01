@@ -120,7 +120,6 @@ void main() {
                 id: 1,
                 inviteCode: 'code',
                 accentColor: '#adc6ff',
-                pinHash: 'hash',
                 createdAt: DateTime(2026),
               ),
                 user: const OurUser(

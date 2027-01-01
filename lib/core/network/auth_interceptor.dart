@@ -18,45 +18,64 @@ class AuthInterceptor extends Interceptor {
   }
 }
 
+/// Renews the access token when the server refuses it, then repeats the request.
 class RefreshInterceptor extends Interceptor {
-  RefreshInterceptor(this._dio);
+  RefreshInterceptor(this._dio, {required this.onSessionExpired});
 
   final Dio _dio;
+  final void Function() onSessionExpired;
+
+  static const _repeated = 'repeated_after_refresh';
+
+  /// Shared by requests that are refused at the same time.
+  Future<void>? _refreshing;
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
-    final isAuthEndpoint = err.requestOptions.path.startsWith('/auth/');
-    if (err.response?.statusCode != 401 || isAuthEndpoint) {
-      handler.next(err);
-      return;
+    final request = err.requestOptions;
+    if (err.response?.statusCode != 401 ||
+        request.path.startsWith('/auth/') ||
+        request.extra[_repeated] == true) {
+      return handler.next(err);
     }
 
     final prefs = await SharedPreferences.getInstance();
     final refreshToken = prefs.getString('refresh_token');
-    if (refreshToken == null) {
-      handler.next(err);
-      return;
-    }
+    if (refreshToken == null) return handler.next(err);
 
+    try {
+      final current = 'Bearer ${prefs.getString('access_token')}';
+      if (request.headers['Authorization'] == current) {
+        await (_refreshing ??= _refresh(prefs, refreshToken)
+            .whenComplete(() => _refreshing = null));
+      }
+      request.extra[_repeated] = true;
+      handler.resolve(await _dio.fetch(request));
+    } on DioException catch (failure) {
+      handler.next(failure);
+    }
+  }
+
+  Future<void> _refresh(SharedPreferences prefs, String refreshToken) async {
     try {
       final response = await _dio.post(
         '/auth/refresh',
         data: {'refresh_token': refreshToken},
       );
-      final data = Map<String, dynamic>.from(response.data as Map);
-
+      // Signed out while waiting: don't sign back in.
+      if (prefs.getString('refresh_token') != refreshToken) return;
+      final data = response.data as Map;
       await prefs.setString('access_token', data['access_token'] as String);
       await prefs.setString('refresh_token', data['refresh_token'] as String);
-
-      final options = err.requestOptions;
-      options.headers['Authorization'] = 'Bearer ${data['access_token']}';
-      final retry = await _dio.fetch(options);
-      handler.resolve(retry);
-    } catch (_) {
-      await prefs.remove('access_token');
-      await prefs.remove('refresh_token');
-      await prefs.remove('user_id');
-      handler.next(err);
+    } on DioException catch (failure) {
+      // Anything else, such as a lost connection, says nothing about the session.
+      if (failure.response?.statusCode == 401) {
+        await prefs.remove('access_token');
+        await prefs.remove('refresh_token');
+        await prefs.remove('user_id');
+        onSessionExpired();
+      }
+      rethrow;
     }
   }
 }
