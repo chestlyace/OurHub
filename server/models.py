@@ -1,10 +1,20 @@
 from datetime import date, datetime, time
-from typing import List, Optional
-from typing import Literal
+from typing import Annotated, List, Literal, Optional
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
+
+
+def _known_timezone(name: str) -> str:
+    if name not in available_timezones():
+        raise ValueError("unknown timezone")
+    return name
+
+
+# Used by couples created before the app sent its own.
+DEFAULT_TIMEZONE = "Africa/Lagos"
+TimeZoneName = Annotated[str, Field(max_length=100), AfterValidator(_known_timezone)]
 
 
 class RegisterRequest(BaseModel):
@@ -36,6 +46,16 @@ class CreateCoupleRequest(BaseModel):
     name: str
     accent_color: str
     pin_hash: str
+    timezone: TimeZoneName = DEFAULT_TIMEZONE
+
+
+class VerifyPinRequest(BaseModel):
+    pin_hash: str
+
+
+class ChangePinRequest(BaseModel):
+    current_pin_hash: str
+    new_pin_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class JoinCoupleRequest(BaseModel):
@@ -56,7 +76,6 @@ class CoupleResponse(BaseModel):
     id: int
     invite_code: str
     accent_color: str
-    pin_hash: str
     created_at: datetime
 
 
@@ -382,7 +401,7 @@ class PushSubscriptionCreate(BaseModel):
     endpoint: str = Field(max_length=2000)
     p256dh: str = Field(min_length=1, max_length=200)
     auth: str = Field(min_length=1, max_length=100)
-    timezone: str = Field(max_length=100)
+    timezone: TimeZoneName
 
     @field_validator("endpoint")
     @classmethod
@@ -393,13 +412,6 @@ class PushSubscriptionCreate(BaseModel):
             host in _PUSH_HOSTS or host.endswith(_PUSH_HOST_SUFFIXES)
         ):
             raise ValueError("endpoint is not a known push service")
-        return v
-
-    @field_validator("timezone")
-    @classmethod
-    def _known_timezone(cls, v: str) -> str:
-        if v not in available_timezones():
-            raise ValueError("unknown timezone")
         return v
 
 

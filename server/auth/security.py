@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import jwt
 from fastapi import Header, HTTPException
-from jose import jwt
 from passlib.context import CryptContext
 
 from config import settings
@@ -19,18 +19,36 @@ def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
+def _create_token(user_id: int, token_type: str, lifetime: timedelta) -> str:
+    claims = {
+        "sub": str(user_id),
+        "type": token_type,
+        "exp": datetime.now(timezone.utc) + lifetime,
+    }
+    return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
+
+
 def create_access_token(user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    return jwt.encode({"sub": str(user_id), "exp": expire}, settings.jwt_secret, algorithm=ALGORITHM)
+    return _create_token(
+        user_id, "access", timedelta(minutes=settings.access_token_expire_minutes)
+    )
 
 
 def create_refresh_token(user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
-    return jwt.encode({"sub": str(user_id), "exp": expire}, settings.jwt_secret, algorithm=ALGORITHM)
+    return _create_token(user_id, "refresh", timedelta(days=settings.refresh_token_expire_days))
 
 
-def decode_token(token: str) -> dict:
-    return jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
+def decode_token(token: str, expected_type: str) -> int:
+    """The token's user ID. Raises jwt.InvalidTokenError unless it is valid and of that type."""
+    claims = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[ALGORITHM],
+        options={"require": ["exp", "sub"]},
+    )
+    if claims.get("type") != expected_type:
+        raise jwt.InvalidTokenError("Wrong token type")
+    return int(claims["sub"])
 
 
 async def get_current_user(authorization: str | None = Header(None)) -> int:
@@ -38,7 +56,6 @@ async def get_current_user(authorization: str | None = Header(None)) -> int:
         raise HTTPException(status_code=401, detail="Invalid authorization header")
     token = authorization[7:]
     try:
-        payload = decode_token(token)
-        return int(payload["sub"])
-    except Exception:
+        return decode_token(token, "access")
+    except (jwt.InvalidTokenError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
