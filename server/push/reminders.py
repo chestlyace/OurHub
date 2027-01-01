@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import time as clock
 from calendar import monthrange
@@ -9,9 +8,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import asyncpg
-from pywebpush import WebPushException, webpush
 
-from config import settings
+from push.send import send_push
 
 logger = logging.getLogger(__name__)
 
@@ -150,42 +148,21 @@ async def _claim(db: asyncpg.Connection, reminder: DueReminder) -> bool:
     ) is True
 
 
-async def _send(pool: asyncpg.Pool, reminder: DueReminder) -> None:
-    try:
-        await asyncio.to_thread(
-            webpush,
-            subscription_info={
-                "endpoint": reminder.endpoint,
-                "keys": {"p256dh": reminder.p256dh, "auth": reminder.auth},
-            },
-            data=json.dumps(
-                {"title": reminder.title, "body": reminder.body, "tag": reminder.tag}
-            ),
-            vapid_private_key=settings.vapid_private_key,
-            vapid_claims={"sub": settings.vapid_subject},
-            ttl=3600,
-            timeout=10,
-            headers={"Urgency": "high"},
-        )
-    except WebPushException as e:
-        status = e.response.status_code if e.response is not None else None
-        if status in (404, 410):
-            await pool.execute(
-                "DELETE FROM push_subscriptions WHERE id = $1", reminder.subscription_id
-            )
-        else:
-            logger.warning("Push service refused a reminder (status %s)", status)
-    except Exception as e:
-        logger.warning("Could not send a reminder: %s", type(e).__name__)
-
-
 async def send_due(pool: asyncpg.Pool, since: datetime, until: datetime) -> None:
     async with pool.acquire() as db:
         due = [r for r in await due_reminders(db, since, until) if await _claim(db, r)]
         await db.execute(
             "DELETE FROM push_deliveries WHERE fire_at < $1", until - timedelta(days=1)
         )
-    await asyncio.gather(*(_send(pool, r) for r in due))
+    await asyncio.gather(*(
+        send_push(
+            pool,
+            {"id": r.subscription_id, "endpoint": r.endpoint, "p256dh": r.p256dh, "auth": r.auth},
+            {"title": r.title, "body": r.body, "tag": r.tag},
+            ttl=3600,
+        )
+        for r in due
+    ))
 
 
 async def run_reminders(pool: asyncpg.Pool) -> None:

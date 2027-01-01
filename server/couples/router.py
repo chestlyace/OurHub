@@ -1,13 +1,14 @@
 import hmac
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 import asyncpg
 
 from auth.attempts import AttemptLimiter
 from auth.security import get_current_user
 from couples.members import reassign_slots
 from database import get_db
+from journal import live, media
 from models import (
     ChangePinRequest,
     CreateCoupleRequest,
@@ -260,8 +261,9 @@ async def change_pin(
 
 @couples_router.delete("/me", status_code=204)
 async def leave_couple(
+    background: BackgroundTasks,
     user_id: int = Depends(get_current_user),
-    db: asyncpg.Connection = Depends(get_db),
+    db: asyncpg.Connection = Depends(get_db, scope="function"),
 ):
     async with db.transaction():
         couple_id = await db.fetchval(
@@ -284,6 +286,12 @@ async def leave_couple(
             "SELECT COUNT(*) FROM couple_members WHERE couple_id = $1", couple_id
         )
         if remaining == 0:
+            entries = await db.fetch(
+                "SELECT id, image_urls, voice_url FROM journal_entries WHERE couple_id = $1 "
+                "AND (voice_url IS NOT NULL OR image_urls IS NOT NULL)",
+                couple_id,
+            )
+            background.add_task(media.delete_files_of, entries)
             await db.execute("DELETE FROM couples WHERE id = $1", couple_id)
         else:
             # The person who left has seen the old code.
@@ -292,3 +300,4 @@ async def leave_couple(
                 _generate_invite_code(),
                 couple_id,
             )
+    live.disconnect_user(user_id)

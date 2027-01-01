@@ -1,6 +1,7 @@
 from datetime import date, datetime, time, timezone
 from typing import Annotated, List, Literal, Optional
 from urllib.parse import urlsplit
+from uuid import UUID
 from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator, model_validator
@@ -96,15 +97,57 @@ class CoupleWithUserResponse(BaseModel):
     partner: UserResponse | None
 
 
+JournalText = Annotated[str, Field(max_length=20_000)]
+
+
+class ImageInfo(BaseModel):
+    width: int = Field(ge=1, le=20_000)
+    height: int = Field(ge=1, le=20_000)
+
+
+class VoiceInfo(BaseModel):
+    duration_ms: int = Field(ge=0, le=86_400_000)
+    waveform: List[Annotated[int, Field(ge=0, le=100)]] = Field([], max_length=100)
+
+
+class JournalMediaInfo(BaseModel):
+    images: List[ImageInfo] = Field([], max_length=10)
+    voice: Optional[VoiceInfo] = None
+
+
 class CreateJournalEntryRequest(BaseModel):
-    text: str
-    mood: Optional[str] = None
-    voice_url: Optional[str] = None
-    image_urls: List[str] = []
+    client_id: Optional[UUID] = None
+    text: JournalText = ""
+    mood: Optional[str] = Field(None, max_length=50)
+    voice_url: Optional[str] = Field(None, max_length=200)
+    image_urls: List[Annotated[str, Field(max_length=200)]] = Field([], max_length=10)
+    media: Optional[JournalMediaInfo] = None
+    reply_to_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _not_empty(self):
+        if not (self.text.strip() or self.mood or self.voice_url or self.image_urls):
+            raise ValueError("A message cannot be empty")
+        return self
+
+
+class EditJournalEntryRequest(BaseModel):
+    text: JournalText
+
+
+class ReactionRequest(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+class JournalReaction(BaseModel):
+    user_id: int
+    emoji: str
 
 
 class JournalEntryResponse(BaseModel):
     id: int
+    client_id: Optional[UUID] = None
+    rev: int
     couple_id: int
     author_id: int
     author_name: Optional[str] = None
@@ -113,14 +156,32 @@ class JournalEntryResponse(BaseModel):
     mood: Optional[str] = None
     voice_url: Optional[str] = None
     image_urls: List[str] = []
+    media: Optional[JournalMediaInfo] = None
+    reply_to_id: Optional[int] = None
+    reactions: List[JournalReaction] = []
     created_at: datetime
+    edited_at: Optional[datetime] = None
+    deleted: bool = False
 
 
-class JournalListResponse(BaseModel):
+class JournalReceipt(BaseModel):
+    """Every message up to these IDs has reached, or been read by, this person."""
+
+    user_id: int
+    delivered_id: int
+    read_id: int
+
+
+class UpdateReceiptRequest(BaseModel):
+    delivered_id: int = Field(0, ge=0)
+    read_id: int = Field(0, ge=0)
+
+
+class JournalPageResponse(BaseModel):
     entries: List[JournalEntryResponse]
-    total: int
-    page: int
     has_more: bool
+    rev: int
+    receipts: List[JournalReceipt]
 
 
 class StreakResponse(BaseModel):
@@ -128,9 +189,16 @@ class StreakResponse(BaseModel):
     longest_streak: int
 
 
-class MediaConfigResponse(BaseModel):
-    cloud_name: str
-    upload_preset: str
+class SignUploadRequest(BaseModel):
+    kind: Literal["image", "audio"]
+
+
+class SignUploadResponse(BaseModel):
+    """Where to upload one private file, and what to store in the entry for it."""
+
+    url: str
+    fields: dict[str, str]
+    ref: str
 
 
 class StreakCalendarDay(BaseModel):
@@ -412,6 +480,7 @@ class PushSubscriptionCreate(BaseModel):
     p256dh: str = Field(min_length=1, max_length=200)
     auth: str = Field(min_length=1, max_length=100)
     timezone: TimeZoneName
+    show_text: bool = False
 
     @field_validator("endpoint")
     @classmethod
