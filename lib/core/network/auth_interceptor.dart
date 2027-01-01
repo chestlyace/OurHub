@@ -40,8 +40,14 @@ class RefreshInterceptor extends Interceptor {
     }
 
     final prefs = await SharedPreferences.getInstance();
+    // The background connection may have renewed it: see ChatBackground.
+    await prefs.reload();
     final refreshToken = prefs.getString('refresh_token');
-    if (refreshToken == null) return handler.next(err);
+    if (refreshToken == null) {
+      // The background connection found out that the session is over.
+      if (request.headers.containsKey('Authorization')) onSessionExpired();
+      return handler.next(err);
+    }
 
     try {
       final current = 'Bearer ${prefs.getString('access_token')}';
@@ -63,6 +69,7 @@ class RefreshInterceptor extends Interceptor {
         data: {'refresh_token': refreshToken},
       );
       // Signed out while waiting: don't sign back in.
+      await prefs.reload();
       if (prefs.getString('refresh_token') != refreshToken) return;
       final data = response.data as Map;
       await prefs.setString('access_token', data['access_token'] as String);

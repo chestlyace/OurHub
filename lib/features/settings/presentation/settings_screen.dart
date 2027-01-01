@@ -14,6 +14,8 @@ import '../../../core/providers/couple_provider.dart';
 import '../../../core/services/push_reminders.dart';
 import '../../../core/services/reminder_service.dart';
 import '../../../routing/app_lock.dart';
+import '../../journal/data/chat_background.dart';
+import '../../journal/data/chat_providers.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/models.dart';
 import '../../auth/data/couple_repository.dart';
@@ -29,7 +31,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _goalUpdates = true;
-  bool _journalEntries = false;
   bool _dailyPrompts = true;
 
   @override
@@ -434,10 +435,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _logOut() async {
+    final store = ref.read(chatStoreProvider);
+    // A store that doesn't open must not keep anyone signed in.
+    final unsent = await store.unsentCount().catchError((_) => 0);
+    if (!mounted) return;
+    final lost = switch (unsent) {
+      0 => '',
+      1 => ' One message has not been sent yet and will be lost.',
+      _ => ' $unsent messages have not been sent yet and will be lost.',
+    };
     if (!await _confirm('Log out?',
-        'You need your email and password to log in again.', 'Log out')) {
+        'You need your email and password to log in again.$lost', 'Log out')) {
       return;
     }
+    final couples = ref.read(coupleRepositoryProvider);
     final auth = ref.read(authStateProvider.notifier);
     final repo = ref.read(authRepositoryProvider);
     if (ref.read(pushRemindersProvider) == PushStatus.on) {
@@ -451,7 +462,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     }
     await repo.logout();
+    await couples.forgetDevice();
     await auth.refresh();
+    await store.clear().catchError((Object e) => debugPrint('$e'));
   }
 
   Future<void> _leaveCouple() async {
@@ -461,7 +474,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'Leave')) {
       return;
     }
-    if (!await _save((repo) => repo.leaveCouple()) || !mounted) return;
+    final store = ref.read(chatStoreProvider);
+    if (!await _save((repo) => repo.leaveCouple())) return;
+    await store.clear();
+    if (!mounted) return;
     ref.read(appLockProvider).signedOut();
     ref.read(reminderServiceProvider).cancelAll();
     context.go('/');
@@ -642,8 +658,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _setShowText(bool value) async {
+    final push = ref.read(pushRemindersProvider.notifier);
+    await ref.read(chatNotificationsProvider.notifier).setShowText(value);
+    // The server writes the notifications of browsers.
+    if (ref.read(pushRemindersProvider) == PushStatus.on) await push.load();
+  }
+
   Widget _buildNotificationsSection() {
     final push = ref.watch(pushRemindersProvider);
+    final chat = ref.watch(chatNotificationsProvider);
+    final chatNotifier = ref.read(chatNotificationsProvider.notifier);
     return NeuCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(24),
@@ -662,16 +687,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 PushStatus.unsupported =>
                   "This browser can't show them. On iPhone, add Twofold to your Home Screen first.",
                 PushStatus.blocked => 'Blocked. Allow them in your browser settings.',
-                _ => 'Reminders for goals, events, prayer and reading',
+                _ => 'New messages, and reminders for goals, events, prayer and reading',
               },
               push == PushStatus.on,
               push == PushStatus.off || push == PushStatus.on ? _setPushReminders : null,
             ),
             Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
           ],
+          if (chatNotifier.canStayConnected) ...[
+            _buildToggleItem(
+              'Stay connected',
+              'Messages arrive at once, also while Twofold is closed. Android shows a silent notification for it.',
+              chat.stayConnected,
+              chatNotifier.setStayConnected,
+            ),
+            if (chat.batterySaved)
+              TextButton(
+                onPressed: chatNotifier.askForExemption,
+                child: const Text('Battery saving may delay messages. Turn it off for Twofold'),
+              ),
+            Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
+          ],
+          if (chat.stayConnected || push == PushStatus.on) ...[
+            _buildToggleItem(
+              'Show message text',
+              'Otherwise notifications only say “New message”',
+              chat.showText,
+              _setShowText,
+            ),
+            Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
+          ],
           _buildToggleItem('Goal Updates', 'When progress is made', _goalUpdates, (v) => setState(() => _goalUpdates = v)),
-          Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
-          _buildToggleItem('Journal Entries', 'New shared reflections', _journalEntries, (v) => setState(() => _journalEntries = v)),
           Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
           _buildToggleItem('Daily Prompts', 'Morning connection questions', _dailyPrompts, (v) => setState(() => _dailyPrompts = v)),
         ],

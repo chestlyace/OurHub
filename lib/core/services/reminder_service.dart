@@ -67,7 +67,13 @@ List<DateTime> readingReminderTimes(ReadingPlan plan, DateTime now) {
 const _eventIds = 1000000;
 const _prayerIds = 2000000;
 const _readingIds = 3000000;
-const _idsEnd = 1 << 31;
+const _idsEnd = (1 << 31) - 1;
+
+/// All messages share one notification, which the newest replaces.
+const chatNotificationId = _idsEnd;
+
+/// Comes back when the user taps that notification.
+const chatPayload = 'chat';
 
 int eventNotificationId(int eventId) => _eventIds + eventId;
 int prayerNotificationId(int scheduleId, int weekday) =>
@@ -117,6 +123,9 @@ class LocalReminderService {
   /// controls.
   final bool supported;
 
+  /// Called with the payload of a notification that was tapped.
+  void Function(String? payload)? onTap;
+
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
@@ -132,7 +141,7 @@ class LocalReminderService {
         iOS: DarwinInitializationSettings(),
         macOS: DarwinInitializationSettings(),
       ),
-      onDidReceiveNotificationResponse: (_) {},
+      onDidReceiveNotificationResponse: (tap) => onTap?.call(tap.payload),
     );
 
     await _plugin

@@ -7,7 +7,7 @@ import '../features/auth/presentation/onboarding_screen.dart';
 import '../features/auth/presentation/create_couple_screen.dart';
 import '../features/auth/presentation/join_couple_screen.dart';
 import '../features/couples/presentation/pin_lock_screen.dart';
-import '../features/journal/presentation/new_entry_screen.dart';
+import '../features/journal/presentation/long_entry_screen.dart';
 import '../features/goals/domain/goal.dart';
 import '../features/goals/presentation/goal_details_screen.dart';
 import '../features/goals/presentation/goal_form_screen.dart';
@@ -53,7 +53,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/journal/new',
-        builder: (context, state) => const NewEntryScreen(),
+        builder: (context, state) => const LongEntryScreen(),
       ),
       GoRoute(
         path: '/goals/detail',

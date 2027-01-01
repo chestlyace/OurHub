@@ -1,0 +1,46 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../domain/chat_message.dart';
+
+/// The server accepts this many photos in a message.
+const maxPhotos = 10;
+
+/// Lets the user choose or take photos, made small enough to send.
+class PhotoPicker {
+  const PhotoPicker();
+
+  static const _maxSide = 2048.0;
+  static const _quality = 80;
+
+  Future<List<Attachment>> choose() async {
+    final files = await ImagePicker().pickMultiImage(
+        maxWidth: _maxSide, maxHeight: _maxSide, imageQuality: _quality);
+    return Future.wait(files.take(maxPhotos).map(_read));
+  }
+
+  Future<List<Attachment>> take() async {
+    final file = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: _maxSide,
+        maxHeight: _maxSide,
+        imageQuality: _quality);
+    return [if (file != null) await _read(file)];
+  }
+
+  static Future<Attachment> _read(XFile file) async {
+    final bytes = await file.readAsBytes();
+    // Decoded and not only read from the header, which ignores rotation.
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    final photo = Attachment.image(bytes,
+        name: file.name, width: image.width, height: image.height);
+    image.dispose();
+    codec.dispose();
+    return photo;
+  }
+}
+
+final photoPickerProvider = Provider<PhotoPicker>((ref) => const PhotoPicker());

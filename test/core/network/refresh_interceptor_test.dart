@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'package:ourhub/core/network/api_client.dart';
 
@@ -93,6 +95,31 @@ void main() {
     expect(expired, 1);
   });
 
+  test('a session that ended in the background ends here too', () async {
+    final dio = client(_Server(_newTokens));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('refresh_token');
+    await expectLater(dio.get('/a'), throwsA(isA<DioException>()));
+    expect(expired, 1);
+
+    // Without a session there is none to end.
+    await prefs.remove('access_token');
+    await expectLater(dio.get('/a'), throwsA(isA<DioException>()));
+    expect(expired, 1);
+  });
+
+  test('signing out elsewhere during a refresh is not undone', () async {
+    final dio = client(_Server(() {
+      // What another isolate does shows up only after a reload.
+      SharedPreferencesStorePlatform.instance.remove('flutter.refresh_token');
+      SharedPreferencesStorePlatform.instance.remove('flutter.access_token');
+      return _newTokens();
+    }));
+    await expectLater(dio.get('/a'), throwsA(isA<DioException>()));
+    expect(await stored('refresh_token'), isNull);
+    expect(await stored('access_token'), isNull);
+  });
+
   test('an error after refreshing is passed on and keeps the session',
       () async {
     final dio = client(_Server(_newTokens, afterRefresh: 500));
@@ -110,5 +137,9 @@ void main() {
     final options = client(_Server(_newTokens)).options;
     expect(options.connectTimeout, isNotNull);
     expect(options.receiveTimeout, isNotNull);
+    final files = createFileDio().options;
+    expect(files.connectTimeout, isNotNull);
+    expect(files.sendTimeout, isNotNull);
+    expect(files.receiveTimeout, isNotNull);
   });
 }

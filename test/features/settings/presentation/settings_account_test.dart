@@ -16,6 +16,8 @@ import 'package:ourhub/core/services/push_reminders.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/settings/presentation/settings_screen.dart';
 
+import '../../../support/chat_overrides.dart';
+
 class _Server implements HttpClientAdapter {
   int status = 204;
   final requests = <String>[];
@@ -62,6 +64,7 @@ void main() {
     addTearDown(tester.view.reset);
     final dio = Dio()..httpClientAdapter = server;
     container = ProviderContainer(overrides: [
+      ...chatOverrides(),
       apiClientProvider.overrideWithValue(dio),
       pushRemindersProvider.overrideWith(
           (ref) => push = _Push(ref.watch(pushBrowserProvider), dio)),

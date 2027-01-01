@@ -14,6 +14,7 @@ void main() {
   late JournalRealtimeService service;
   late String? token;
   late int renewals;
+  late List<Map<String, dynamic>> received;
 
   setUp(() async {
     urls = [];
@@ -22,6 +23,7 @@ void main() {
     accepted = {'one', 'two'};
     token = 'one';
     renewals = 0;
+    received = [];
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       urls.add(request.uri);
@@ -44,6 +46,7 @@ void main() {
         renewals++;
         token = 'two';
       },
+      onMessage: received.add,
       firstDelay: const Duration(milliseconds: 10),
     );
   });
@@ -69,27 +72,45 @@ void main() {
     expect(urls.single.toString(), '/ws/journal');
   });
 
-  test('passes on new entries', () async {
-    final events = <JournalRealtimeEvent>[];
-    service.events.listen(events.add);
+  test('passes on messages, and says when it is ready', () async {
     service.connect();
-    await until(() => firstMessages.isNotEmpty);
-    sockets.single.add(jsonEncode({'type': 'new_entry', 'entry_id': 7}));
-    await until(() => events.isNotEmpty);
-    expect(events.single.entryId, 7);
+    await until(() => service.connected.value);
+    sockets.single.add(jsonEncode({'type': 'typing'}));
+    await until(() => received.length == 2);
+    expect(received.map((m) => m['type']), ['ready', 'typing']);
   });
 
-  test('reconnects with the current token and reports the gap', () async {
-    final events = <JournalRealtimeEvent>[];
-    service.events.listen(events.add);
+  test('reconnects with the current token and says so', () async {
     service.connect();
     await until(() => firstMessages.length == 1);
     token = 'two';
     await sockets.single.close();
-    await until(() => events.isNotEmpty);
+    await until(() => received.length == 2);
     expect(firstMessages.last, {'token': 'two'});
-    expect(events.single.type, 'reconnected');
+    expect(received.map((m) => m['type']), ['ready', 'ready']);
     expect(renewals, 0);
+  });
+
+  test('tells the server on every connection that the app is in front',
+      () async {
+    service.setActive(true);
+    service.connect();
+    await until(() => firstMessages.length == 2);
+    expect(firstMessages.last, {'active': true});
+    await service.reconnect();
+    await until(() => firstMessages.length == 4);
+    expect(firstMessages.last, {'active': true});
+  });
+
+  test('typing is passed on once in a while, not on every key', () async {
+    service.connect();
+    await until(() => service.connected.value);
+    for (var i = 0; i < 5; i++) {
+      service.typing();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(firstMessages.where((m) => (m! as Map).containsKey('typing')),
+        hasLength(1));
   });
 
   test('renews a token the server refuses', () async {

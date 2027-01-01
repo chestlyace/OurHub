@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ourhub/core/network/api_client_provider.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
@@ -46,6 +47,9 @@ class _FakeBrowser implements PushBrowser {
 
   @override
   Future<void> unsubscribe() async => subscription = null;
+
+  @override
+  void onChatTap(void Function() open) {}
 }
 
 class _Server implements HttpClientAdapter {
@@ -84,6 +88,8 @@ final _couple = CoupleWithUser.fromJson({
 });
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Future<ProviderContainer> start(_FakeBrowser browser, _Server server,
       {bool localReminders = false}) async {
     final container = ProviderContainer(overrides: [

@@ -14,6 +14,7 @@ extension type _TwofoldPush(JSObject _) implements JSObject {
   external JSPromise<JSString?> current();
   external JSPromise<JSString?> subscribe(String publicKey);
   external JSPromise<JSAny?> unsubscribe();
+  external void onChatTap(JSFunction open);
 }
 
 class _WebPushBrowser implements PushBrowser {
@@ -35,4 +36,7 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   Future<void> unsubscribe() => _push.unsubscribe().toDart;
+
+  @override
+  void onChatTap(void Function() open) => _push.onChatTap(open.toJS);
 }
