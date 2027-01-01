@@ -8,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/reminder_service.dart';
+import '../../notes/data/background_notes.dart';
+import '../../notes/data/notes_api.dart';
+import '../../notes/domain/note_reminders.dart';
 import 'background_chat.dart';
 import 'chat_api.dart';
 import 'chat_background.dart';
@@ -90,6 +93,14 @@ class _ChatServiceHandler extends TaskHandler {
     ),
   );
 
+  static const _notesChannel = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'notes',
+      'Notes',
+      channelDescription: 'Tasks you are given, and replies to your comments',
+    ),
+  );
+
   final _notifications = FlutterLocalNotificationsPlugin();
   final _dio = createApiDio(onSessionExpired: () {});
   BackgroundChat? _chat;
@@ -110,6 +121,8 @@ class _ChatServiceHandler extends TaskHandler {
     final userId = prefs.getInt('user_id');
     if (userId == null) return;
     final newestKey = 'notified_$userId';
+    Future<bool> showsText() async =>
+        (await _prefs()).getBool(showTextKey) ?? false;
     _chat = BackgroundChat(
       api: ChatApi(_dio),
       myId: userId,
@@ -121,7 +134,7 @@ class _ChatServiceHandler extends TaskHandler {
         onMessage: onMessage,
         maxDelay: const Duration(minutes: 4),
       ),
-      showsText: () async => (await _prefs()).getBool(showTextKey) ?? false,
+      showsText: showsText,
       show: (title, body) => _notifications.show(
         id: chatNotificationId,
         title: title,
@@ -130,6 +143,19 @@ class _ChatServiceHandler extends TaskHandler {
         payload: chatPayload,
       ),
       clear: () => _notifications.cancel(id: chatNotificationId),
+      notes: BackgroundNotes(
+        api: NotesApi(_dio),
+        enabled: () async => (await _prefs()).getBool(notesKey) ?? true,
+        showsText: showsText,
+        lastSeen: () async => (await _prefs()).getInt(notesSeenKey(userId)),
+        show: (alert, title, body) => _notifications.show(
+          id: alertNotificationId(alert.rev),
+          title: title,
+          body: body,
+          notificationDetails: _notesChannel,
+          payload: notePayload(alert.pageId),
+        ),
+      ),
       newest: prefs.getInt(newestKey),
       onNewest: (id) => prefs.setInt(newestKey, id),
     );

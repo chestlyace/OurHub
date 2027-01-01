@@ -28,7 +28,7 @@ class GlassNavBar extends StatelessWidget {
 
   static const _items = <_NavItem>[
     _NavItem(Icons.auto_stories, 'Journal'),
-    _NavItem(Icons.military_tech, 'Goals'),
+    _NavItem(Icons.edit_note, 'Notes'),
     _NavItem(Icons.calendar_today, 'Calendar'),
     _NavItem(Icons.volunteer_activism, 'Spiritual'),
     _NavItem(Icons.settings, 'Settings'),

@@ -185,12 +185,19 @@ class ChatConnection extends StateNotifier<ChatPresence> {
   /// The background connection takes over then.
   final ValueGetter<bool> _restsWhenHidden;
   JournalRealtimeService? _service;
+  final _notes = StreamController<Json>.broadcast();
   Timer? _typingTimer;
   Timer? _waitingTimer;
   bool _wasOffline = false;
 
+  /// What arrives about the notes, and `ready` after each (re)connection.
+  Stream<Json> get notes => _notes.stream;
+
   /// Tells the partner that the user is writing.
   void typing() => _service?.typing();
+
+  /// Tells the partner which note the user has open, and where in it.
+  void showNote(Json? note) => _service?.showNote(note);
 
   void _onConnected() {
     final connected = _service!.connected.value;
@@ -227,6 +234,7 @@ class ChatConnection extends StateNotifier<ChatPresence> {
     final sync = _sync!;
     switch (message['type']) {
       case 'ready':
+        _notes.add(message);
         _catchUp();
         if (_wasOffline) _onReconnected();
         _wasOffline = false;
@@ -246,6 +254,8 @@ class ChatConnection extends StateNotifier<ChatPresence> {
           lastSeen: lastSeen == null ? null : DateTime.parse(lastSeen),
         );
         if (!state.online) _setTyping(false);
+      case final String type when type.startsWith('note_'):
+        _notes.add(message);
     }
   }
 
@@ -268,6 +278,7 @@ class ChatConnection extends StateNotifier<ChatPresence> {
 
   @override
   void dispose() {
+    _notes.close();
     _typingTimer?.cancel();
     _waitingTimer?.cancel();
     _inUse.removeListener(_onUseChanged);

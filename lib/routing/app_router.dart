@@ -8,9 +8,7 @@ import '../features/auth/presentation/create_couple_screen.dart';
 import '../features/auth/presentation/join_couple_screen.dart';
 import '../features/couples/presentation/pin_lock_screen.dart';
 import '../features/journal/presentation/long_entry_screen.dart';
-import '../features/goals/domain/goal.dart';
-import '../features/goals/presentation/goal_details_screen.dart';
-import '../features/goals/presentation/goal_form_screen.dart';
+import '../features/notes/presentation/notes_screen.dart';
 import '../features/prayer/presentation/reflections_plans_screen.dart';
 import '../app.dart';
 import 'app_lock.dart';
@@ -56,20 +54,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LongEntryScreen(),
       ),
       GoRoute(
-        path: '/goals/detail',
-        builder: (context, state) {
-          final id = int.tryParse(state.uri.queryParameters['id'] ?? '');
-          return GoalDetailsScreen(goalId: id ?? 0);
-        },
-      ),
-      GoRoute(
-        path: '/goals/new',
-        builder: (context, state) => const GoalFormScreen(),
-      ),
-      GoRoute(
-        path: '/goals/edit',
+        path: '/notes/page',
         builder: (context, state) =>
-            GoalFormScreen(goal: state.extra as Goal?),
+            NotePageScreen(pageId: state.uri.queryParameters['id'] ?? ''),
       ),
       GoRoute(
         path: '/reflections',

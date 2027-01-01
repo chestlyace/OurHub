@@ -84,10 +84,13 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const { tag } = event.notification;
+  // Like pageOfNotification() in lib/features/notes/domain/note_reminders.dart.
+  const page = /^(?:note|page|task)-([0-9a-f-]{36})/.exec(tag)?.[1];
   event.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window' });
-    if (!open) return self.clients.openWindow('.');
-    if (event.notification.tag === 'chat') open.postMessage({ opened: 'chat' });
+    if (!open) return self.clients.openWindow(page ? `./#/notes/page?id=${page}` : '.');
+    open.postMessage({ opened: tag });
     return open.focus();
   })());
 });

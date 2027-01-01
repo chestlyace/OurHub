@@ -6,12 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/calendar/domain/calendar_event.dart';
-import '../../features/goals/domain/goal.dart';
+import '../../features/notes/domain/note_page.dart' show ReminderCadence;
+import '../../features/notes/domain/note_reminders.dart';
 import '../../features/spiritual_life/domain/prayer_schedule.dart';
 import '../../features/spiritual_life/domain/reading_plan.dart';
 import 'device_time_zone.dart';
 
-/// When a goal's reminder next fires after [now]. Weekly reminders fire on
+/// When a page's reminder next fires after [now]. Weekly reminders fire on
 /// Mondays; monthly ones on [anchorDay], or on the last day of a month that is
 /// too short. The server's web push follows the same rules
 /// (server/push/reminders.py).
@@ -62,8 +63,11 @@ List<DateTime> readingReminderTimes(ReadingPlan plan, DateTime now) {
   return times;
 }
 
-// All reminders share one notification ID space: goals use their own ID, and
-// each other type starts at an offset.
+/// How many tasks at a time get a reminder, for the same reason.
+const _maxTaskReminders = 20;
+
+// All reminders share one notification ID space. Those of the notes are simply
+// counted; each other type starts at an offset.
 const _eventIds = 1000000;
 const _prayerIds = 2000000;
 const _readingIds = 3000000;
@@ -75,16 +79,19 @@ const chatNotificationId = _idsEnd;
 /// Comes back when the user taps that notification.
 const chatPayload = 'chat';
 
+/// Tasks and replies each have their own.
+int alertNotificationId(int rev) => _idsEnd - 1 - rev % 1000;
+
 int eventNotificationId(int eventId) => _eventIds + eventId;
 int prayerNotificationId(int scheduleId, int weekday) =>
     _prayerIds + scheduleId * 7 + weekday;
 int readingNotificationId(int planId, int index) =>
     _readingIds + planId * maxReadingReminders + index;
 
-const _goalChannel = AndroidNotificationDetails(
-  'goal_reminders',
-  'Goal reminders',
-  channelDescription: 'Reminders for your goals',
+const _noteChannel = AndroidNotificationDetails(
+  'note_reminders',
+  'Note reminders',
+  channelDescription: 'Reminders for your pages and tasks',
 );
 const _eventChannel = AndroidNotificationDetails(
   'event_reminders',
@@ -126,6 +133,9 @@ class LocalReminderService {
   /// Called with the payload of a notification that was tapped.
   void Function(String? payload)? onTap;
 
+  /// The payload of the notification that started the app, if one did.
+  String? launchedBy;
+
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
@@ -143,6 +153,10 @@ class LocalReminderService {
       ),
       onDidReceiveNotificationResponse: (tap) => onTap?.call(tap.payload),
     );
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      launchedBy = launch!.notificationResponse?.payload;
+    }
 
     await _plugin
         .resolvePlatformSpecificImplementation<
@@ -159,8 +173,20 @@ class LocalReminderService {
   // The sync methods make this device match a freshly loaded list, including
   // what your partner has changed, turned off or deleted.
 
-  Future<void> syncGoals(List<Goal> goals) =>
-      _sync(0, _eventIds, goals, scheduleForGoal);
+  Future<void> syncNotes(List<NoteReminder> reminders) {
+    final now = DateTime.now();
+    final pages = reminders.where((r) => r.cadence != null);
+    final tasks = [
+      for (final reminder in reminders)
+        if (reminder.cadence == null && reminder.at.isAfter(now)) reminder,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    final wanted = [...pages, ...tasks.take(_maxTaskReminders)];
+    // One after the other, so an older list never overwrites a newer one.
+    return _notes = _notes.then((_) => _sync(0, _eventIds,
+        wanted.indexed.toList(), (item) => _scheduleNote(item.$1, item.$2)));
+  }
+
+  Future<void> _notes = Future.value();
 
   Future<void> syncEvents(List<CalendarEvent> events) =>
       _sync(_eventIds, _prayerIds, events, scheduleForEvent);
@@ -184,38 +210,28 @@ class LocalReminderService {
     }
   }
 
-  /// (Re)schedules the notification for [goal], or cancels it when the goal
-  /// has no reminder.
-  Future<void> scheduleForGoal(Goal goal) async {
-    if (!_initialized) return;
-    await cancelForGoal(goal.id);
-    if (!goal.hasReminder) return;
-
-    final now = DateTime.now();
-    final cadence = goal.reminderCadence!;
-    final anchorDay = goal.createdAt.day;
-    await _schedule(
-      id: goal.id,
-      title: goal.title,
-      body: 'Reminder: ${goal.title}',
-      at: nextOccurrence(
-          cadence, goal.reminderHour ?? 9, goal.reminderMinute ?? 0, now,
-          anchorDay: anchorDay),
-      channel: _goalChannel,
+  Future<void> _scheduleNote(int id, NoteReminder reminder) {
+    final at = reminder.at, cadence = reminder.cadence;
+    return _schedule(
+      id: id,
+      title: reminder.title,
+      body: reminder.body,
+      at: cadence == null
+          ? at
+          : nextOccurrence(cadence, at.hour, at.minute, DateTime.now(),
+              anchorDay: at.day),
+      channel: _noteChannel,
+      payload: notePayload(reminder.pageId),
       repeat: switch (cadence) {
+        null => null,
         ReminderCadence.daily => DateTimeComponents.time,
         ReminderCadence.weekly => DateTimeComponents.dayOfWeekAndTime,
         // Repeating on the 29th to 31st would skip shorter months, so those
-        // are scheduled one at a time, whenever the goals load.
+        // are scheduled one at a time, whenever the app starts.
         ReminderCadence.monthly =>
-          anchorDay > 28 ? null : DateTimeComponents.dayOfMonthAndTime,
+          at.day > 28 ? null : DateTimeComponents.dayOfMonthAndTime,
       },
     );
-  }
-
-  Future<void> cancelForGoal(int goalId) async {
-    if (!_initialized) return;
-    await _plugin.cancel(id: goalId);
   }
 
   /// Schedules the one-shot reminder for [event] (start minus lead time), or
@@ -304,6 +320,7 @@ class LocalReminderService {
     required DateTime at,
     required AndroidNotificationDetails channel,
     DateTimeComponents? repeat,
+    String? payload,
   }) =>
       _plugin.zonedSchedule(
         id: id,
@@ -317,6 +334,7 @@ class LocalReminderService {
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         matchDateTimeComponents: repeat,
+        payload: payload,
       );
 }
 

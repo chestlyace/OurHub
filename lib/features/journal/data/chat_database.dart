@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../notes/data/note_tables.dart';
+
 part 'chat_database.g.dart';
 
 @TableIndex(name: 'messages_order', columns: {#serverId, #createdAt})
@@ -63,8 +65,16 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-/// This device's own copy of the conversation.
-@DriftDatabase(tables: [Messages, Outbox, Files, Settings])
+/// This device's own copy of the conversation and the notes.
+@DriftDatabase(tables: [
+  Messages,
+  Outbox,
+  Files,
+  Settings,
+  NotePages,
+  NoteOutbox,
+  NoteComments,
+])
 class ChatDatabase extends _$ChatDatabase {
   ChatDatabase(super.e);
 
@@ -78,5 +88,16 @@ class ChatDatabase extends _$ChatDatabase {
         ));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (migrator, from, to) async {
+          if (from < 2) {
+            await migrator.createTable(notePages);
+            await migrator.createTable(noteOutbox);
+            await migrator.createTable(noteComments);
+          }
+        },
+      );
 }
