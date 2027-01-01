@@ -3,29 +3,20 @@ import 'package:ourhub/shared/models/streak.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 
+typedef LoadStreakCalendar = Future<StreakCalendar> Function(
+    {int? month, int? year});
+
 class StreakCalendarSheet extends StatefulWidget {
-  const StreakCalendarSheet({
-    super.key,
-    required this.calendar,
-    this.onMonthChanged,
-  });
+  const StreakCalendarSheet({super.key, required this.load});
 
-  final StreakCalendar calendar;
-  final void Function(int month, int year)? onMonthChanged;
+  final LoadStreakCalendar load;
 
-  static void show(
-    BuildContext context, {
-    required StreakCalendar calendar,
-    void Function(int month, int year)? onMonthChanged,
-  }) {
+  static void show(BuildContext context, {required LoadStreakCalendar load}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => StreakCalendarSheet(
-        calendar: calendar,
-        onMonthChanged: onMonthChanged,
-      ),
+      builder: (_) => StreakCalendarSheet(load: load),
     );
   }
 
@@ -34,26 +25,17 @@ class StreakCalendarSheet extends StatefulWidget {
 }
 
 class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
-  late DateTime _currentMonth;
+  DateTime _currentMonth = DateTime.now();
+  late Future<StreakCalendar> _calendar = _load();
 
-  @override
-  void initState() {
-    super.initState();
-    _currentMonth = DateTime.now();
-  }
+  Future<StreakCalendar> _load() =>
+      widget.load(month: _currentMonth.month, year: _currentMonth.year);
 
-  void _prevMonth() {
+  void _changeMonth(int by) {
     setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1);
+      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + by);
+      _calendar = _load();
     });
-    widget.onMonthChanged?.call(_currentMonth.month, _currentMonth.year);
-  }
-
-  void _nextMonth() {
-    setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1);
-    });
-    widget.onMonthChanged?.call(_currentMonth.month, _currentMonth.year);
   }
 
   @override
@@ -62,7 +44,6 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
       '', 'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
-    final calendar = widget.calendar;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.85,
@@ -101,11 +82,37 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
                 children: [
                   _buildMonthNav(monthNames),
                   const SizedBox(height: 16),
-                  _buildStats(calendar),
-                  const SizedBox(height: 20),
-                  _buildCalendarGrid(calendar),
-                  const SizedBox(height: 20),
-                  _buildPartnerLegend(calendar),
+                  FutureBuilder(
+                    future: _calendar,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                              color: NeuColors.primary),
+                        );
+                      }
+                      final calendar = snapshot.data;
+                      if (calendar == null) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: () => _changeMonth(0),
+                            child: const Text(
+                                'Could not load this month. Try again'),
+                          ),
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildStats(calendar),
+                          const SizedBox(height: 20),
+                          _buildCalendarGrid(calendar),
+                          const SizedBox(height: 20),
+                          _buildPartnerLegend(calendar),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -120,7 +127,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         IconButton(
-          onPressed: _prevMonth,
+          onPressed: () => _changeMonth(-1),
           icon: const Icon(Icons.chevron_left_rounded, size: 28),
           color: NeuColors.onSurface,
         ),
@@ -131,7 +138,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
           ),
         ),
         IconButton(
-          onPressed: _nextMonth,
+          onPressed: () => _changeMonth(1),
           icon: const Icon(Icons.chevron_right_rounded, size: 28),
           color: NeuColors.onSurface,
         ),
@@ -258,7 +265,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
 
       cells.add(
         GestureDetector(
-          onTap: calDay != null ? () => _showDayDetail(calDay) : null,
+          onTap: calDay != null ? () => _showDayDetail(calDay, calendar.partners) : null,
           child: Container(
             decoration: BoxDecoration(
               color: isComplete
@@ -416,7 +423,8 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
     );
   }
 
-  void _showDayDetail(StreakCalendarDay day) {
+  void _showDayDetail(
+      StreakCalendarDay day, List<StreakCalendarPartner> partners) {
     final date = DateTime.parse(day.date);
     final monthNames = [
       '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -472,7 +480,7 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            ...widget.calendar.partners.map((p) {
+            ...partners.map((p) {
               final posted = day.authors.contains(p.userId);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),

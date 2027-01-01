@@ -1,4 +1,7 @@
 import datetime as dt
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from httpx import ASGITransport, AsyncClient
 
@@ -262,8 +265,8 @@ async def test_streak_calendar_with_confirms(client):
                 "title": "Colossians",
                 "source_type": "bible",
                 "total_chapters": 1,
-                "start_date": dt.date.today().isoformat(),
-                "end_date": dt.date.today().isoformat(),
+                "start_date": dt.datetime.now(ZoneInfo("Africa/Lagos")).date().isoformat(),
+                "end_date": dt.datetime.now(ZoneInfo("Africa/Lagos")).date().isoformat(),
             },
             headers=_auth(alice),
         )
@@ -274,7 +277,7 @@ async def test_streak_calendar_with_confirms(client):
     await client.post(
         f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(bob)
     )
-    today = dt.date.today()
+    today = dt.datetime.now(ZoneInfo("Africa/Lagos")).date()
     resp = await client.get(
         "/reading/streak/calendar",
         params={"month": today.month, "year": today.year},
@@ -368,5 +371,96 @@ async def test_other_couple_cannot_set_chapter_notes(client):
     assert resp.status_code == 404
 
 
+async def _plan_with_notes(client, email):
+    token = await _register_and_get_token(client, email)
+    await _create_couple(client, token)
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Mark", "source_type": "bible", "total_chapters": 4,
+                "start_date": "2026-06-01", "end_date": "2026-06-04",
+            },
+            headers=_auth(token),
+        )
+    ).json()
+    await client.put(
+        f"/reading/plans/{plan['id']}/chapters/2/notes",
+        json={"notes": "Keep me"}, headers=_auth(token),
+    )
+    return token, plan["id"]
 
 
+@pytest.mark.parametrize(
+    "change", [{"title": "Mark again"}, {"end_date": "2026-06-10"}, {"total_chapters": 6}]
+)
+async def test_editing_a_plan_keeps_notes(client, change):
+    token, plan_id = await _plan_with_notes(client, f"notes-{list(change)[0]}@c.com")
+    resp = await client.patch(f"/reading/plans/{plan_id}", json=change, headers=_auth(token))
+    assert resp.status_code == 200
+    plan = (await client.get(f"/reading/plans/{plan_id}", headers=_auth(token))).json()
+    assert plan["chapters"][1]["notes"] == "Keep me"
+    assert len(plan["chapters"]) == change.get("total_chapters", 4)
+    assert plan["chapters"][-1]["due_date"] == change.get("end_date", "2026-06-04")
+
+
+async def test_shortening_a_plan_removes_only_the_extra_chapters(client):
+    token, plan_id = await _plan_with_notes(client, "shorter@c.com")
+    await client.patch(f"/reading/plans/{plan_id}", json={"total_chapters": 2}, headers=_auth(token))
+    plan = (await client.get(f"/reading/plans/{plan_id}", headers=_auth(token))).json()
+    assert [c["chapter_number"] for c in plan["chapters"]] == [1, 2]
+    assert plan["chapters"][1]["notes"] == "Keep me"
+
+
+async def test_plan_list_and_reminder_show_progress(client):
+    alice = await _register_and_get_token(client, "progress-a@c.com")
+    couple = await _create_couple(client, alice)
+    bob = await _register_and_get_token(client, "progress-b@c.com")
+    await client.post(
+        "/couples/join", json={"invite_code": couple["invite_code"], "name": "Bob"}, headers=_auth(bob)
+    )
+    plan = (
+        await client.post(
+            "/reading/plans",
+            json={
+                "title": "Mark", "source_type": "bible", "total_chapters": 4,
+                "start_date": "2026-06-01", "end_date": "2026-06-04",
+            },
+            headers=_auth(alice),
+        )
+    ).json()
+    for token in (alice, bob):
+        await client.post(f"/reading/plans/{plan['id']}/chapters/1/confirm", headers=_auth(token))
+    listed = (await client.get("/reading/plans", headers=_auth(alice))).json()["plans"][0]
+    toggled = (
+        await client.post(
+            f"/reading/plans/{plan['id']}/reminder", json={"enabled": True}, headers=_auth(alice)
+        )
+    ).json()
+    for shown in (listed, toggled):
+        assert (shown["done_chapters"], shown["progress_pct"]) == (1, 25)
+
+
+async def test_confirming_keeps_the_note_in_the_response_and_can_be_undone(client):
+    token, plan_id = await _plan_with_notes(client, "undo@c.com")
+    url = f"/reading/plans/{plan_id}/chapters/2/confirm"
+    done = (await client.post(url, headers=_auth(token))).json()
+    assert done[f"{done['my_slot']}_done"] is True
+    assert done["notes"] == "Keep me"
+    undone = await client.delete(url, headers=_auth(token))
+    assert undone.status_code == 200
+    assert undone.json()["a_done"] is False
+
+
+async def test_plan_must_not_end_before_it_starts(client):
+    token = await _register_and_get_token(client, "backwards@c.com")
+    await _create_couple(client, token)
+    resp = await client.post(
+        "/reading/plans",
+        json={
+            "title": "Mark", "source_type": "bible", "total_chapters": 4,
+            "start_date": "2026-06-04", "end_date": "2026-06-01",
+        },
+        headers=_auth(token),
+    )
+    assert resp.status_code == 422

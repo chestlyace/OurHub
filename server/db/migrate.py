@@ -226,6 +226,35 @@ ALTER TABLE reading_chapters
     ADD COLUMN IF NOT EXISTS notes TEXT;
 """
 
+# -- couples: the zone that prayer times and streak days are read in --
+_MIGRATE_COUPLES_TIMEZONE = """
+ALTER TABLE couples
+    ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'Africa/Lagos';
+"""
+
+# -- journal_entries: the author's name and color, kept when they leave the couple --
+_MIGRATE_JOURNAL_AUTHOR = """
+ALTER TABLE journal_entries
+    ADD COLUMN IF NOT EXISTS author_name TEXT,
+    ADD COLUMN IF NOT EXISTS author_favorite_color TEXT;
+"""
+
+# -- partner slots: rows made before the second partner joined name one user twice --
+_REPAIR_PARTNER_SLOTS = """
+CREATE TEMP TABLE pairs AS
+    SELECT couple_id, MIN(user_id) AS a_id, MAX(user_id) AS b_id
+    FROM couple_members GROUP BY couple_id HAVING COUNT(*) = 2;
+UPDATE prayer_points t SET a_user_id = a_id, b_user_id = b_id
+    FROM pairs WHERE t.couple_id = pairs.couple_id AND a_user_id = b_user_id;
+UPDATE prayer_confirmations t SET a_user_id = a_id, b_user_id = b_id
+    FROM prayer_schedules s JOIN pairs USING (couple_id)
+    WHERE t.schedule_id = s.id AND a_user_id = b_user_id;
+UPDATE reading_chapters t SET a_user_id = a_id, b_user_id = b_id
+    FROM reading_plans p JOIN pairs USING (couple_id)
+    WHERE t.plan_id = p.id AND a_user_id = b_user_id;
+DROP TABLE pairs;
+"""
+
 
 async def run_migrations(db_pool: asyncpg.Pool) -> None:
     async with db_pool.acquire() as conn:
@@ -233,6 +262,9 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_MIGRATE_PRAYER_POINTS_PARTNER)
         await conn.execute(_MIGRATE_READING_CHAPTERS_CONFIRMED_AT)
         await conn.execute(_MIGRATE_READING_CHAPTERS_NOTES)
+        await conn.execute(_MIGRATE_COUPLES_TIMEZONE)
+        await conn.execute(_MIGRATE_JOURNAL_AUTHOR)
+        await conn.execute(_REPAIR_PARTNER_SLOTS)
 
         # Backfill prayer_points partner columns from couple_members
         await conn.execute("""

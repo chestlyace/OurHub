@@ -45,7 +45,7 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
   late final TextEditingController _locationController;
 
   late DateTime _start;
-  late DateTime _end;
+  DateTime? _end;
   late bool _allDay;
   late bool _isMajor;
   late ReminderLead _reminder;
@@ -63,12 +63,12 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
     _locationController = TextEditingController(text: e?.location ?? '');
     _start = e?.startAt.toLocal() ??
         DateTime(anchor.year, anchor.month, anchor.day, 9);
-    _end = e?.endAt?.toLocal() ??
-        DateTime(anchor.year, anchor.month, anchor.day, 10);
+    _end = e == null
+        ? _start.add(const Duration(hours: 1))
+        : e.endAt?.toLocal();
     _allDay = e?.allDay ?? false;
     _isMajor = e?.isMajor ?? false;
-    _reminder = ReminderLead.fromMinutes(e?.reminderLeadMinutes) ??
-        ReminderLead.none;
+    _reminder = ReminderLead.fromMinutes(e?.reminderLeadMinutes);
   }
 
   @override
@@ -86,9 +86,7 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
       createdBy: e?.createdBy ?? 0,
       title: _titleController.text.trim(),
       startAt: _allDay ? DateTime(_start.year, _start.month, _start.day) : _start,
-      endAt: _allDay || _end.isAtSameMomentAs(_start)
-          ? null
-          : DateTime(_end.year, _end.month, _end.day, _end.hour, _end.minute),
+      endAt: _allDay ? null : _end,
       allDay: _allDay,
       location: _locationController.text.trim().isEmpty
           ? null
@@ -99,54 +97,57 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
     );
   }
 
-  Future<void> _pickDate(bool isEnd) async {
-    final current = isEnd ? _end : _start;
+  String get _endLabel => switch (_end) {
+        null => 'Add end time',
+        final end when DateUtils.isSameDay(end, _start) =>
+          '${_timeLabel(end)} (end)',
+        final end => '${_timeLabel(end)} (end, next day)',
+      };
+
+  /// Moves the whole event, so that it keeps its length.
+  void _moveStart(DateTime start) {
+    setState(() {
+      _end = _end?.add(start.difference(_start));
+      _start = start;
+    });
+  }
+
+  Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: current,
+      initialDate: _start,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
     if (picked == null) return;
-    setState(() {
-      if (isEnd) {
-        _end = DateTime(
-          picked.year,
-          picked.month,
-          picked.day,
-          _end.hour,
-          _end.minute,
-        );
-      } else {
-        _start = DateTime(
-          picked.year,
-          picked.month,
-          picked.day,
-          _start.hour,
-          _start.minute,
-        );
-      }
-    });
+    _moveStart(DateTime(picked.year, picked.month, picked.day, _start.hour,
+        _start.minute));
   }
 
-  Future<void> _pickTime(bool isEnd) async {
-    final current = isEnd ? _end : _start;
+  Future<void> _pickStartTime() async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(current),
+      initialTime: TimeOfDay.fromDateTime(_start),
     );
     if (picked == null) return;
-    setState(() {
-      if (isEnd) {
-        _end = DateTime(_end.year, _end.month, _end.day, picked.hour, picked.minute);
-      } else {
-        _start =
-            DateTime(_start.year, _start.month, _start.day, picked.hour, picked.minute);
-        if (_end.isBefore(_start)) {
-          _end = _start.add(const Duration(hours: 1));
-        }
-      }
-    });
+    _moveStart(DateTime(_start.year, _start.month, _start.day, picked.hour,
+        picked.minute));
+  }
+
+  void _addEnd() =>
+      setState(() => _end = _start.add(const Duration(hours: 1)));
+
+  Future<void> _pickEndTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_end!),
+    );
+    if (picked == null) return;
+    DateTime onDay(int day) => DateTime(
+        _start.year, _start.month, day, picked.hour, picked.minute);
+    final sameDay = onDay(_start.day);
+    setState(() =>
+        _end = sameDay.isAfter(_start) ? sameDay : onDay(_start.day + 1));
   }
 
   Future<void> _delete() async {
@@ -335,23 +336,21 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
                       _buildRow(
                         Icons.calendar_today_outlined,
                         _dateLabel(_start),
-                        onTap: () => _pickDate(false),
+                        onTap: _pickDate,
                       ),
                       if (!_allDay) ...[
                         const Divider(height: 16, color: NeuColors.outlineVariant),
                         _buildRow(
                           Icons.schedule_outlined,
                           _timeLabel(_start),
-                          onTap: () => _pickTime(false),
+                          onTap: _pickStartTime,
                         ),
-                        if (_end != _start) ...[
-                          const Divider(height: 16, color: NeuColors.outlineVariant),
-                          _buildRow(
-                            Icons.schedule_outlined,
-                            '${_timeLabel(_end)} (end)',
-                            onTap: () => _pickTime(true),
-                          ),
-                        ],
+                        const Divider(height: 16, color: NeuColors.outlineVariant),
+                        _buildRow(
+                          Icons.schedule_outlined,
+                          _endLabel,
+                          onTap: _end == null ? _addEnd : _pickEndTime,
+                        ),
                       ],
                     ],
                   ),

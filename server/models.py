@@ -1,10 +1,24 @@
-from datetime import date, datetime, time
-from typing import List, Optional
-from typing import Literal
+from datetime import date, datetime, time, timezone
+from typing import Annotated, List, Literal, Optional
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator, model_validator
+
+
+def _known_timezone(name: str) -> str:
+    if name not in available_timezones():
+        raise ValueError("unknown timezone")
+    return name
+
+
+# Used by couples created before the app sent its own.
+DEFAULT_TIMEZONE = "Africa/Lagos"
+TimeZoneName = Annotated[str, Field(max_length=100), AfterValidator(_known_timezone)]
+
+UtcDatetime = Annotated[
+    datetime, AfterValidator(lambda v: v if v.tzinfo else v.replace(tzinfo=timezone.utc))
+]
 
 
 class RegisterRequest(BaseModel):
@@ -36,6 +50,16 @@ class CreateCoupleRequest(BaseModel):
     name: str
     accent_color: str
     pin_hash: str
+    timezone: TimeZoneName = DEFAULT_TIMEZONE
+
+
+class VerifyPinRequest(BaseModel):
+    pin_hash: str
+
+
+class ChangePinRequest(BaseModel):
+    current_pin_hash: str
+    new_pin_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class JoinCoupleRequest(BaseModel):
@@ -56,7 +80,6 @@ class CoupleResponse(BaseModel):
     id: int
     invite_code: str
     accent_color: str
-    pin_hash: str
     created_at: datetime
 
 
@@ -98,11 +121,6 @@ class JournalListResponse(BaseModel):
     total: int
     page: int
     has_more: bool
-
-
-class JournalStreakResponse(BaseModel):
-    current_streak: int
-    longest_streak: int
 
 
 class StreakResponse(BaseModel):
@@ -199,18 +217,24 @@ class TaskUpdateRequest(BaseModel):
 
 class CreateCalendarEventRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    start_at: datetime
-    end_at: datetime | None = None
+    start_at: UtcDatetime
+    end_at: UtcDatetime | None = None
     all_day: bool = False
     location: str | None = Field(None, max_length=300)
     is_major: bool = False
     reminder_lead_minutes: int | None = Field(None, ge=0, le=43200)
 
+    @model_validator(mode="after")
+    def _ends_after_start(self):
+        if self.end_at and self.end_at < self.start_at:
+            raise ValueError("end_at must not be before start_at")
+        return self
+
 
 class UpdateCalendarEventRequest(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
-    start_at: datetime | None = None
-    end_at: datetime | None = None
+    start_at: UtcDatetime | None = None
+    end_at: UtcDatetime | None = None
     all_day: bool | None = None
     location: str | None = Field(None, max_length=300)
     is_major: bool | None = None
@@ -241,6 +265,9 @@ class GoogleExportRequest(BaseModel):
 
 
 # ---- Spiritual Life: Prayer ----
+Slot = Literal["a", "b"]  # which of a_done and b_done is the caller's
+
+
 class PrayerPointCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     note: str | None = None
@@ -262,15 +289,16 @@ class PrayerPointResponse(BaseModel):
     done: bool  # computed: a_done AND b_done
     a_done: bool
     b_done: bool
+    my_slot: Slot
     done_at: datetime | None = None
     created_at: datetime
 
 
 class PrayerScheduleCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    weekdays: List[int]
+    weekdays: List[Annotated[int, Field(ge=0, le=6)]] = Field(min_length=1)
     time: str  # "HH:MM"
-    grace_minutes: int = 60
+    grace_minutes: int = Field(60, ge=0, le=1440)
 
     @field_validator("time")
     @classmethod
@@ -299,18 +327,12 @@ class PrayerOccurrenceResponse(BaseModel):
     status: str  # pending | done | missed | rescheduled
     a_done: bool
     b_done: bool
+    my_slot: Slot
     rescheduled: bool
 
 
-class PrayerConfirmResponse(BaseModel):
-    occurrence_date: str
-    a_done: bool
-    b_done: bool
-    status: str
-
-
 class PrayerRescheduleRequest(BaseModel):
-    to: datetime  # ISO datetime
+    to: UtcDatetime
 
 
 class ReminderToggleRequest(BaseModel):
@@ -324,6 +346,12 @@ class ReadingPlanCreate(BaseModel):
     total_chapters: int = Field(ge=1, le=1500)
     start_date: date
     end_date: date
+
+    @model_validator(mode="after")
+    def _ends_after_start(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        return self
 
 
 class ReadingPlanUpdate(BaseModel):
@@ -355,6 +383,7 @@ class ReadingChapterResponse(BaseModel):
     status: str  # pending | done | missed | rescheduled
     a_done: bool
     b_done: bool
+    my_slot: Slot
     rescheduled: bool
     notes: str | None = None
 
@@ -382,7 +411,7 @@ class PushSubscriptionCreate(BaseModel):
     endpoint: str = Field(max_length=2000)
     p256dh: str = Field(min_length=1, max_length=200)
     auth: str = Field(min_length=1, max_length=100)
-    timezone: str = Field(max_length=100)
+    timezone: TimeZoneName
 
     @field_validator("endpoint")
     @classmethod
@@ -393,13 +422,6 @@ class PushSubscriptionCreate(BaseModel):
             host in _PUSH_HOSTS or host.endswith(_PUSH_HOST_SUFFIXES)
         ):
             raise ValueError("endpoint is not a known push service")
-        return v
-
-    @field_validator("timezone")
-    @classmethod
-    def _known_timezone(cls, v: str) -> str:
-        if v not in available_timezones():
-            raise ValueError("unknown timezone")
         return v
 
 

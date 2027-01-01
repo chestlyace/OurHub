@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/confirm_delete.dart';
 import 'package:ourhub/shared/widgets/confirmation_row.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'package:ourhub/shared/widgets/streak_badge.dart';
 import 'package:ourhub/shared/widgets/streak_calendar_sheet.dart';
+import 'package:ourhub/shared/widgets/try_save.dart';
 import '../data/spiritual_life_providers.dart';
 import '../data/spiritual_life_repository.dart';
 import '../domain/prayer_point.dart';
@@ -89,16 +91,12 @@ class PrayerTab extends ConsumerWidget {
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
                 data: (streak) => GestureDetector(
-                    onTap: () async {
-                      final repo = ref.read(spiritualLifeRepositoryProvider);
-                      final calendar = await repo.getPrayerStreakCalendar();
-                      if (context.mounted) {
-                        StreakCalendarSheet.show(
-                          context,
-                          calendar: calendar,
-                        );
-                      }
-                    },
+                    onTap: () => StreakCalendarSheet.show(
+                      context,
+                      load: ref
+                          .read(spiritualLifeRepositoryProvider)
+                          .getPrayerStreakCalendar,
+                    ),
                     child: StreakBadge(count: streak.currentStreak),
                   ),
               ),
@@ -140,7 +138,10 @@ class PrayerTab extends ConsumerWidget {
                 );
               }
               return Column(
-                children: list.map((s) => PrayerScheduleCard(schedule: s)).toList(),
+                children: [
+                  for (final s in list)
+                    PrayerScheduleCard(key: ValueKey(s.id), schedule: s),
+                ],
               );
             },
             loading: () => const Center(child: CircularProgressIndicator(color: NeuColors.primary)),
@@ -188,12 +189,10 @@ class PrayerTab extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             ConfirmationRow(
-              aDone: p.aDone,
-              bDone: p.bDone,
-              onToggleA: () =>
-                  ref.read(prayerPointsProvider.notifier).toggleA(p),
-              onToggleB: () =>
-                  ref.read(prayerPointsProvider.notifier).toggleB(p),
+              mineDone: p.mineDone,
+              partnerDone: p.partnerDone,
+              onToggle: () => trySave(context,
+                  () => ref.read(prayerPointsProvider.notifier).toggle(p)),
             ),
           ],
         ),
@@ -261,34 +260,16 @@ class PrayerTab extends ConsumerWidget {
     );
   }
 
-  void _confirmDeletePoint(BuildContext context, WidgetRef ref, PrayerPoint p) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: NeuColors.surfaceContainerHigh,
-        title: Text('Delete intention?',
-            style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface)),
-        content: Text(
-          'This will remove this prayer point for both of you.',
-          style: AppTextStyles.bodyMd
-              .copyWith(color: NeuColors.onSurfaceVariant),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text('Cancel',
-                style: TextStyle(color: NeuColors.onSurfaceVariant)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              ref.read(prayerPointsProvider.notifier).remove(p.id);
-            },
-            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
-          ),
-        ],
-      ),
+  Future<void> _confirmDeletePoint(
+      BuildContext context, WidgetRef ref, PrayerPoint p) async {
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Delete intention?',
+      message: 'This will remove this prayer point for both of you.',
     );
+    if (!confirmed || !context.mounted) return;
+    await trySave(
+        context, () => ref.read(prayerPointsProvider.notifier).remove(p.id));
   }
 
   void _addSchedule(BuildContext context, WidgetRef ref) {

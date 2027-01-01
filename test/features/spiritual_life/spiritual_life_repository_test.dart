@@ -53,6 +53,7 @@ void main() {
               'done': false,
               'a_done': false,
               'b_done': false,
+              'my_slot': 'a',
               'done_at': null,
               'created_at': '2026-01-01T00:00:00'
             }
@@ -126,6 +127,7 @@ void main() {
               'status': 'pending',
               'a_done': false,
               'b_done': false,
+              'my_slot': 'a',
               'rescheduled': false
             }
           ]

@@ -8,11 +8,17 @@ import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 
+import '../../../core/network/error_message.dart';
+import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../core/services/push_reminders.dart';
+import '../../../core/services/reminder_service.dart';
+import '../../../routing/app_lock.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/models.dart';
 import '../../auth/data/couple_repository.dart';
 import '../../auth/presentation/pairing_actions_card.dart';
+import 'change_pin_dialog.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -22,24 +28,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  int _accentIndex = 0;
-  int _partnerIndex = 0;
   bool _goalUpdates = true;
   bool _journalEntries = false;
   bool _dailyPrompts = true;
-
-  static const _accentColors = [
-    NeuColors.primary,
-    NeuColors.tertiaryContainer,
-    Color(0xFFB1E5CE),
-    Color(0xFFE5B1D0),
-  ];
-
-  static const _partnerColors = [
-    Color(0xFFE5B1D0),
-    Color(0xFFB1D0E5),
-    NeuColors.tertiary,
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +70,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _buildNotificationsSection(),
                   const SizedBox(height: 32),
                   _buildPinSection(),
+                  const SizedBox(height: 32),
+                  _buildLogOutButton(),
                   const SizedBox(height: 32),
                   _buildDangerZone(),
                 ],
@@ -307,24 +300,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () async {
+              onPressed: () {
                 final code = controller.text.trim();
                 if (code.isEmpty) return;
-                try {
-                  await ref.read(coupleRepositoryProvider).join(
-                        inviteCode: code,
-                        name: ref.read(currentUserProvider)?.name ?? '',
-                      );
-                  ref.invalidate(coupleWithUserProvider);
-                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                } catch (e) {
-                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Could not join that couple. Check the code and try again.')),
-                    );
-                  }
-                }
+                Navigator.of(dialogContext).pop();
+                _save((repo) => repo.join(
+                      inviteCode: code,
+                      name: ref.read(currentUserProvider)?.name ?? '',
+                    ));
               },
               child: const Text('Join'),
             ),
@@ -405,6 +388,85 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<bool> _save(Future<void> Function(CoupleRepository repo) change) async {
+    try {
+      await change(ref.read(coupleRepositoryProvider));
+    } catch (e) {
+      _showMessage(errorMessage(e));
+      return false;
+    }
+    if (mounted) ref.invalidate(coupleWithUserProvider);
+    return true;
+  }
+
+  Future<bool> _confirm(String title, String message, String action) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: NeuColors.surfaceContainer,
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action)),
+        ],
+      ),
+    );
+    return confirmed == true && mounted;
+  }
+
+  Future<void> _changePin() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const ChangePinDialog(),
+    );
+    if (changed != true || !mounted) return;
+    final partner = ref.read(currentPartnerProvider)?.name;
+    _showMessage(partner == null
+        ? 'PIN changed.'
+        : 'PIN changed. Tell $partner the new one.');
+  }
+
+  Future<void> _logOut() async {
+    if (!await _confirm('Log out?',
+        'You need your email and password to log in again.', 'Log out')) {
+      return;
+    }
+    final auth = ref.read(authStateProvider.notifier);
+    final repo = ref.read(authRepositoryProvider);
+    if (ref.read(pushRemindersProvider) == PushStatus.on) {
+      try {
+        await ref
+            .read(pushRemindersProvider.notifier)
+            .disable()
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // The browser has unsubscribed already; the server notices by itself.
+      }
+    }
+    await repo.logout();
+    await auth.refresh();
+  }
+
+  Future<void> _leaveCouple() async {
+    if (!await _confirm(
+        'Leave couple?',
+        'You will be removed from this couple. You can rejoin later with a pairing code.',
+        'Leave')) {
+      return;
+    }
+    if (!await _save((repo) => repo.leaveCouple()) || !mounted) return;
+    ref.read(appLockProvider).signedOut();
+    ref.read(reminderServiceProvider).cancelAll();
+    context.go('/');
+  }
+
   Future<void> _editProfile(CoupleWithUser data) async {
     final nameController = TextEditingController(text: data.user.name);
     String? selectedColor = data.user.favoriteColor;
@@ -477,15 +539,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
-                  onPressed: () async {
-                    await ref.read(coupleRepositoryProvider).updateProfile(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    _save((repo) => repo.updateProfile(
                           name: nameController.text,
                           favoriteColor: selectedColor,
-                        );
-                    ref.invalidate(coupleWithUserProvider);
-                    if (dialogContext.mounted) {
-                      Navigator.of(dialogContext).pop();
-                    }
+                        ));
                   },
                   child: const Text('Save'),
                 ),
@@ -555,14 +614,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
-                  onPressed: () async {
-                    await ref.read(coupleRepositoryProvider).updateCoupleAccentColor(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    _save((repo) => repo.updateCoupleAccentColor(
                           accentColor: selectedColor,
-                        );
-                    ref.invalidate(coupleWithUserProvider);
-                    if (dialogContext.mounted) {
-                      Navigator.of(dialogContext).pop();
-                    }
+                        ));
                   },
                   child: const Text('Save'),
                 ),
@@ -571,90 +627,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           },
         );
       },
-    );
-  }
-
-  Widget _buildAppearanceSection() {
-    return NeuCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Appearance',
-            style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'App Accent Color',
-            style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: List.generate(_accentColors.length, (i) {
-              final selected = _accentIndex == i;
-              return Padding(
-                padding: EdgeInsets.only(right: i < _accentColors.length - 1 ? 4.0 : 0),
-                child: GestureDetector(
-                  onTap: () => setState(() => _accentIndex = i),
-                  child: Container(
-                    decoration: selected
-                        ? BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: NeuColors.primary.withValues(alpha: 0.5), width: 2),
-                          )
-                        : null,
-                    padding: selected ? const EdgeInsets.all(4) : null,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: _accentColors[i],
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Partner Identifier',
-            style: AppTextStyles.bodyMd.copyWith(color: NeuColors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: List.generate(_partnerColors.length, (i) {
-              final selected = _partnerIndex == i;
-              return Padding(
-                padding: EdgeInsets.only(right: i < _partnerColors.length - 1 ? 4.0 : 0),
-                child: GestureDetector(
-                  onTap: () => setState(() => _partnerIndex = i),
-                  child: Container(
-                    decoration: selected
-                        ? BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: NeuColors.primary.withValues(alpha: 0.5), width: 2),
-                          )
-                        : null,
-                    padding: selected ? const EdgeInsets.all(4) : null,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: _partnerColors[i],
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
-      ),
     );
   }
 
@@ -770,7 +742,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 )),
                 const Spacer(),
                 GestureDetector(
-                  onTap: () {},
+                  onTap: _changePin,
                   child: Text(
                     'CHANGE',
                     style: AppTextStyles.labelCaps.copyWith(color: NeuColors.primary),
@@ -779,31 +751,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: NeuColors.surfaceVariant.withValues(alpha: 0.3),
-              border: Border.all(color: NeuColors.tertiaryContainer.withValues(alpha: 0.3)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.pending, size: 14, color: NeuColors.tertiaryContainer),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Waiting for ${partnerName ?? 'partner'} approval on PIN change...',
-                    style: AppTextStyles.bodyMd.copyWith(
-                      color: NeuColors.tertiary,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLogOutButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: NeuPillButton(
+        onTap: _logOut,
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Center(
+          child: Text(
+            'Log out',
+            style: AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface),
+          ),
+        ),
       ),
     );
   }
@@ -828,24 +792,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SizedBox(
               width: double.infinity,
               child: NeuPillButton(
-                onTap: () async {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      backgroundColor: NeuColors.surfaceContainer,
-                      title: const Text('Leave couple?'),
-                      content: const Text('You will be removed from this couple. You can rejoin later with a pairing code.'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-                        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Leave')),
-                      ],
-                    ),
-                  );
-                  if (confirmed == true && mounted) {
-                    await ref.read(coupleRepositoryProvider).leaveCouple();
-                    ref.invalidate(coupleWithUserProvider);
-                  }
-                },
+                onTap: _leaveCouple,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Center(
                   child: Text(

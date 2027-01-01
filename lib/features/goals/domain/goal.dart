@@ -24,6 +24,7 @@ class Goal {
     this.progressPct = 0,
     this.doneCount = 0,
     this.totalCount = 0,
+    required this.createdAt,
   });
 
   final int id;
@@ -42,6 +43,9 @@ class Goal {
   final int progressPct;
   final int doneCount;
   final int totalCount;
+
+  /// In local time. Monthly reminders fire on this day of the month.
+  final DateTime createdAt;
 
   bool get hasReminder => reminderCadence != null;
 
@@ -63,6 +67,7 @@ class Goal {
           totalCount == 0 ? 0 : (100 * doneCount / totalCount).round(),
       doneCount: doneCount,
       totalCount: totalCount,
+      createdAt: createdAt,
     );
   }
 
@@ -103,5 +108,6 @@ class Goal {
         progressPct: json['progress_pct'] as int? ?? 0,
         doneCount: json['done_count'] as int? ?? 0,
         totalCount: json['total_count'] as int? ?? 0,
+        createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       );
 }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
+import 'package:ourhub/shared/widgets/save_button.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/prayer_point.dart';
 
@@ -30,7 +30,8 @@ class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final canSave = _controller.text.trim().isNotEmpty;
+    final title = _controller.text.trim();
+    final notifier = ref.read(prayerPointsProvider.notifier);
     final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
@@ -71,33 +72,14 @@ class _AddPrayerPointSheetState extends ConsumerState<AddPrayerPointSheet> {
               ),
             ],
             const SizedBox(height: 24),
-            NeuButton(
-              expanded: true,
-              circle: false,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              onTap: () {
-                final text = _controller.text.trim();
-                if (text.isNotEmpty) {
-                  if (_isEditing) {
-                    ref.read(prayerPointsProvider.notifier).update(
-                          widget.initial!.id,
-                          title: text,
-                          note: _noteController.text,
-                        );
-                  } else {
-                    ref.read(prayerPointsProvider.notifier).add(text);
-                  }
-                }
-                Navigator.pop(context);
-              },
-              color: canSave ? NeuColors.primary : NeuColors.surfaceContainerHigh,
-              child: Text(
-                _isEditing ? 'Save' : 'Add',
-                style: AppTextStyles.bodyMd.copyWith(
-                  color: canSave ? NeuColors.onPrimary : NeuColors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            SaveButton(
+              label: _isEditing ? 'Save' : 'Add',
+              onSave: title.isEmpty
+                  ? null
+                  : () => _isEditing
+                      ? notifier.update(widget.initial!.id,
+                          title: title, note: _noteController.text)
+                      : notifier.add(title),
             ),
           ],
         ),

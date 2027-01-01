@@ -1,11 +1,10 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../features/auth/data/couple_repository.dart';
+import '../../../core/network/error_message.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 
@@ -56,12 +55,10 @@ class _CreateCoupleScreenState extends ConsumerState<CreateCoupleScreen> {
     });
 
     try {
-      final pinHash = sha256.convert(utf8.encode(_pinController.text)).toString();
-
       await ref.read(coupleRepositoryProvider).create(
         name: _nameController.text,
         accentColor: _selectedColor,
-        pinHash: pinHash,
+        pin: _pinController.text,
       );
 
       ref.invalidate(coupleWithUserProvider);
@@ -70,7 +67,7 @@ class _CreateCoupleScreenState extends ConsumerState<CreateCoupleScreen> {
         context.go('/pin-lock');
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -155,6 +152,7 @@ class _CreateCoupleScreenState extends ConsumerState<CreateCoupleScreen> {
                 controller: _pinController,
                 style: TextStyle(color: NeuColors.onBackground),
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 maxLength: 4,
                 decoration: InputDecoration(
                   labelText: '4-digit PIN',

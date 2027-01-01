@@ -10,19 +10,32 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ourhub/app.dart';
 import 'package:ourhub/core/network/api_client_provider.dart';
+import 'package:ourhub/core/providers/auth_provider.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/auth/presentation/login_screen.dart';
 import 'package:ourhub/features/couples/presentation/pin_lock_screen.dart';
 import 'package:ourhub/features/goals/presentation/goal_details_screen.dart';
 import 'package:ourhub/features/journal/data/journal_realtime_service.dart';
+import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
 
-class _OfflineAdapter implements HttpClientAdapter {
+/// Checks the PIN 1234 unless [pinStatus] is set, and knows nothing else.
+class _Server implements HttpClientAdapter {
+  int? pinStatus;
+
   @override
   Future<ResponseBody> fetch(RequestOptions options,
-          Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
-      ResponseBody.fromString('{"detail":"not found"}', 404);
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (options.path != '/couples/me/pin/verify') {
+      return ResponseBody.fromString('{"detail":"not found"}', 404);
+    }
+    if (pinStatus == 0) throw const FormatException('offline');
+    final right = sha256.convert(utf8.encode('1234')).toString();
+    final sent = (options.data as Map)['pin_hash'];
+    return ResponseBody.fromString(
+        '', pinStatus ?? (sent == right ? 204 : 403));
+  }
 
   @override
   void close({bool force = false}) {}
@@ -34,17 +47,20 @@ void main() {
       id: 1,
       inviteCode: 'ABC123',
       accentColor: '#adc6ff',
-      pinHash: sha256.convert(utf8.encode('1234')).toString(),
       createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
     ),
     user: OurUser(id: 1, name: 'Alice', role: 'owner'),
   );
+
+  late _Server server;
+  setUp(() => server = _Server());
 
   Future<ProviderContainer> openAt(
     WidgetTester tester,
     String location, {
     required bool signedIn,
     Object? sessionError,
+    AppLock? lock,
   }) async {
     SharedPreferences.setMockInitialValues(
         signedIn ? {'access_token': 'token', 'user_id': 1} : {});
@@ -54,10 +70,11 @@ void main() {
 
     final container = ProviderContainer(overrides: [
       apiClientProvider
-          .overrideWithValue(Dio()..httpClientAdapter = _OfflineAdapter()),
+          .overrideWithValue(Dio()..httpClientAdapter = server),
       coupleWithUserProvider.overrideWith(
           (ref) async => sessionError == null ? couple : throw sessionError),
       journalRealtimeProvider.overrideWith((ref) => const Stream.empty()),
+      if (lock != null) appLockProvider.overrideWithValue(lock),
     ]);
     addTearDown(container.dispose);
 
@@ -156,5 +173,85 @@ void main() {
     await enterPin(tester, '1234');
     expect(find.byType(GoalDetailsScreen), findsOneWidget);
     expect(container.read(appRouterProvider).canPop(), isTrue);
+  });
+
+  for (final (status, message) in [
+    (null, 'Incorrect PIN'),
+    (429, 'Too many tries. Wait a few minutes and try again.'),
+    (0, "Can't reach Twofold. Check your connection and try again."),
+  ]) {
+    testWidgets('a refused PIN explains why: $message', (tester) async {
+      server.pinStatus = status;
+      await openAt(tester, '/', signedIn: true);
+      await enterPin(tester, '9999');
+      expect(find.text(message), findsOneWidget);
+      expect(find.byType(HomeShell), findsNothing);
+    });
+  }
+
+  testWidgets('signing out leaves every screen and locks the app',
+      (tester) async {
+    final container = await openAt(tester, '/', signedIn: true);
+    await enterPin(tester, '1234');
+    await (await SharedPreferences.getInstance()).clear();
+    await container.read(authStateProvider.notifier).refresh();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(LoginScreen), findsOneWidget);
+    container.read(appRouterProvider).go('/home');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(HomeShell), findsNothing);
+  });
+
+  group('after a while in the background', () {
+    late DateTime now;
+
+    Future<ProviderContainer> writeThenLeave(
+        WidgetTester tester, Duration away) async {
+      now = DateTime(2027);
+      final container = await openAt(tester, '/',
+          signedIn: true, lock: AppLock(now: () => now));
+      await enterPin(tester, '1234');
+      container.read(appRouterProvider).push('/journal/new');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Half a thought');
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      now = now.add(away);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    testWidgets('the PIN is asked again and unsaved text survives',
+        (tester) async {
+      await writeThenLeave(tester, const Duration(minutes: 10));
+      expect(find.byType(PinLockScreen), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PinLockScreen), findsOneWidget);
+
+      await enterPin(tester, '1234');
+      await tester.pumpAndSettle();
+      expect(find.byType(PinLockScreen), findsNothing);
+      expect(find.text('Half a thought'), findsOneWidget);
+    });
+
+    testWidgets('a quick look elsewhere does not lock', (tester) async {
+      await writeThenLeave(tester, const Duration(seconds: 20));
+      expect(find.byType(PinLockScreen), findsNothing);
+      expect(find.text('Half a thought'), findsOneWidget);
+    });
   });
 }

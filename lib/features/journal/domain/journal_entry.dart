@@ -91,8 +91,43 @@ class JournalFilter {
     this.to,
   });
 
+  factory JournalFilter.day(DateTime day) => JournalFilter(
+        from: DateTime(day.year, day.month, day.day),
+        to: DateTime(day.year, day.month, day.day + 1),
+      );
+
+  /// This morning, afternoon or evening ([slot] 0, 1 or 2).
+  factory JournalFilter.timeOfDay(int slot, DateTime now) {
+    final hour = 6 + 6 * slot;
+    return JournalFilter(
+      from: DateTime(now.year, now.month, now.day, hour),
+      to: DateTime(now.year, now.month, now.day, hour + 6),
+    );
+  }
+
+  /// The most recent [month] (1 to 12): one still to come this year means
+  /// last year's.
+  factory JournalFilter.month(int month, DateTime now) {
+    final year = month > now.month ? now.year - 1 : now.year;
+    return JournalFilter(
+      from: DateTime(year, month),
+      to: DateTime(year, month + 1),
+    );
+  }
+
   final DateTime? from;
+
+  /// Exclusive.
   final DateTime? to;
 
-  bool get isEmpty => from == null && to == null;
+  bool includes(DateTime time) =>
+      (from == null || !time.isBefore(from!)) &&
+      (to == null || time.isBefore(to!));
+
+  @override
+  bool operator ==(Object other) =>
+      other is JournalFilter && other.from == from && other.to == to;
+
+  @override
+  int get hashCode => Object.hash(from, to);
 }

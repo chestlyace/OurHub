@@ -35,7 +35,6 @@ void main() {
           id: 1,
           inviteCode: 'ABC123',
           accentColor: '#adc6ff',
-          pinHash: '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459d7a9f1c7d1c1b6f',
           createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
         ),
         user: OurUser(id: 1, name: 'Alice', role: 'owner'),

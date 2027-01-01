@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../features/auth/data/couple_repository.dart';
+import '../../../core/network/error_message.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 
@@ -54,7 +55,7 @@ class _JoinCoupleScreenState extends ConsumerState<JoinCoupleScreen> {
         context.go('/pin-lock');
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

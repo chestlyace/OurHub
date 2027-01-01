@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import 'package:ourhub/shared/widgets/save_button.dart';
 import '../domain/reading_plan.dart';
 
 class AddReadingPlanSheet extends StatefulWidget {
   const AddReadingPlanSheet({super.key, required this.onSubmit, this.initial});
   final ReadingPlan? initial;
-  final void Function({
+  final Future<void> Function({
     required String title,
     required String sourceType,
     required int totalChapters,
@@ -25,7 +25,7 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
   late final _chaptersCtl =
       TextEditingController(text: widget.initial?.totalChapters.toString());
   late String _sourceType = widget.initial?.sourceType ?? 'bible';
-  late DateTime _startDate = widget.initial?.startDate ?? DateTime.now();
+  late DateTime _startDate = widget.initial?.startDate ?? DateUtils.dateOnly(DateTime.now());
   late DateTime? _endDate = widget.initial?.endDate;
 
   bool get _isEditing => widget.initial != null;
@@ -40,9 +40,12 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
   @override
   Widget build(BuildContext context) {
     final chapters = int.tryParse(_chaptersCtl.text) ?? 0;
-    final days = _endDate != null ? _endDate!.difference(_startDate).inDays + 1 : 0;
-    final perDay =
-        days > 0 && chapters > 0 ? (chapters / days).toStringAsFixed(1) : null;
+    // Without a chosen end: a chapter a day, or a week until the count is known.
+    final end = _endDate ??
+        DateUtils.addDaysToDate(_startDate, chapters > 0 ? chapters - 1 : 6);
+    // Rounded, because a day is 23 or 25 hours long when the clocks change.
+    final days = (end.difference(_startDate).inHours / 24).round() + 1;
+    final perDay = chapters > 0 ? (chapters / days).toStringAsFixed(1) : null;
     final canCreate = chapters > 0 && _titleCtl.text.trim().isNotEmpty;
 
     final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
@@ -124,15 +127,18 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
             Row(
               children: [
                 Expanded(
-                  child: _dateButton(
-                      'Start', _startDate, (d) => setState(() => _startDate = d)),
+                  child: _dateButton('Start', _startDate, (d) {
+                    setState(() {
+                      _startDate = d;
+                      if (_endDate?.isBefore(d) ?? false) _endDate = null;
+                    });
+                  }),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _dateButton(
-                      'End',
-                      _endDate ?? _startDate.add(const Duration(days: 6)),
-                      (d) => setState(() => _endDate = d)),
+                      'End', end, (d) => setState(() => _endDate = d),
+                      first: _startDate),
                 ),
               ],
             ),
@@ -145,34 +151,17 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
               ),
             ],
             const SizedBox(height: 24),
-            NeuButton(
-              expanded: true,
-              circle: false,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              onTap: () {
-                if (!canCreate) return;
-                widget.onSubmit(
-                  title: _titleCtl.text.trim(),
-                  sourceType: _sourceType,
-                  totalChapters: chapters,
-                  startDate: _startDate,
-                  endDate: _endDate ??
-                      _startDate.add(Duration(days: chapters - 1)),
-                );
-                Navigator.pop(context);
-              },
-              color: canCreate
-                  ? NeuColors.primary
-                  : NeuColors.surfaceContainerHigh,
-              child: Text(
-                _isEditing ? 'Save Changes' : 'Create',
-                style: AppTextStyles.bodyMd.copyWith(
-                  color: canCreate
-                      ? NeuColors.onPrimary
-                      : NeuColors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            SaveButton(
+              label: _isEditing ? 'Save Changes' : 'Create',
+              onSave: canCreate
+                  ? () => widget.onSubmit(
+                        title: _titleCtl.text.trim(),
+                        sourceType: _sourceType,
+                        totalChapters: chapters,
+                        startDate: _startDate,
+                        endDate: end,
+                      )
+                  : null,
             ),
           ],
         ),
@@ -180,14 +169,15 @@ class _AddReadingPlanSheetState extends State<AddReadingPlanSheet> {
     );
   }
 
-  Widget _dateButton(String label, DateTime date, ValueChanged<DateTime> onPicked) {
+  Widget _dateButton(String label, DateTime date, ValueChanged<DateTime> onPicked,
+      {DateTime? first}) {
     return GestureDetector(
       onTap: () async {
         final picked = await showDatePicker(
           context: context,
           initialDate: date,
-          firstDate: DateTime.now().subtract(const Duration(days: 365)),
-          lastDate: DateTime.now().add(const Duration(days: 365)),
+          firstDate: first ?? DateTime(2000),
+          lastDate: DateTime(2100),
         );
         if (picked != null) onPicked(picked);
       },

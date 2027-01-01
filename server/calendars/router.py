@@ -85,7 +85,7 @@ async def update_event(
     couple_id = await _get_couple_id(db, user_id)
 
     existing = await db.fetchrow(
-        "SELECT id FROM calendar_events WHERE id = $1 AND couple_id = $2",
+        "SELECT id, start_at, end_at FROM calendar_events WHERE id = $1 AND couple_id = $2",
         event_id,
         couple_id,
     )
@@ -93,6 +93,11 @@ async def update_event(
         raise HTTPException(status_code=404, detail="Event not found")
 
     provided = body.model_fields_set
+    start_at = body.start_at or existing["start_at"]
+    end_at = body.end_at if "end_at" in provided else existing["end_at"]
+    if end_at and end_at < start_at:
+        raise HTTPException(status_code=422, detail="end_at must not be before start_at")
+
     nullable_columns = {"end_at", "location", "reminder_lead_minutes"}
     sets: list[str] = []
     params: list = []

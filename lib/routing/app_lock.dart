@@ -5,6 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///
 /// The state lives in memory only, so a page refresh locks the app again.
 class AppLock {
+  AppLock({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  final DateTime Function() _now;
+
+  /// Long enough to pick a photo or sign in to Google.
+  static const _grace = Duration(minutes: 2);
+
   static const _setupPaths = {
     '/pin-lock',
     '/pairing',
@@ -19,6 +26,7 @@ class AppLock {
   bool _gatePassed = false;
   bool _unlocked = false;
   String? _returnTo;
+  DateTime? _hiddenAt;
 
   /// Called by the auth gate once it has checked the session.
   void passGate() => _gatePassed = true;
@@ -29,6 +37,23 @@ class AppLock {
     final returnTo = _returnTo;
     _returnTo = null;
     return returnTo;
+  }
+
+  void hidden() => _hiddenAt = _now();
+
+  /// Locks the app again if it was away for a while. Returns whether it did.
+  bool shown() {
+    final hiddenAt = _hiddenAt;
+    _hiddenAt = null;
+    if (!_unlocked || hiddenAt == null) return false;
+    if (_now().difference(hiddenAt) < _grace) return false;
+    _unlocked = false;
+    return true;
+  }
+
+  void signedOut() {
+    _gatePassed = false;
+    _unlocked = false;
   }
 
   String? redirect(Uri uri) {

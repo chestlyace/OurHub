@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/error_message.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../features/auth/data/auth_repository.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -52,7 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       await ref.read(authStateProvider.notifier).refresh();
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

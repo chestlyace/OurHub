@@ -72,17 +72,23 @@ class SpiritualLifeRepository {
         .toList();
   }
 
-  Future<PrayerOccurrence> confirmOccurrence(int scheduleId, String date) async {
-    final resp = await _dio
-        .post('/prayer/schedules/$scheduleId/occurrences/$date/confirm');
+  Future<void> deleteSchedule(int scheduleId) async {
+    await _dio.delete('/prayer/schedules/$scheduleId');
+  }
+
+  Future<PrayerOccurrence> setOccurrenceDone(
+      int scheduleId, DateTime date, bool done) async {
+    final path =
+        '/prayer/schedules/$scheduleId/occurrences/${_date(date)}/confirm';
+    final resp = await (done ? _dio.post(path) : _dio.delete(path));
     return PrayerOccurrence.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
   Future<PrayerOccurrence> rescheduleOccurrence(
-      int scheduleId, String date, DateTime to) async {
+      int scheduleId, DateTime date, DateTime to) async {
     final resp = await _dio.post(
-        '/prayer/schedules/$scheduleId/occurrences/$date/reschedule',
-        data: {'to': to.toIso8601String()});
+        '/prayer/schedules/$scheduleId/occurrences/${_date(date)}/reschedule',
+        data: {'to': to.toUtc().toIso8601String()});
     return PrayerOccurrence.fromJson(Map<String, dynamic>.from(resp.data as Map));
   }
 
@@ -151,10 +157,9 @@ class SpiritualLifeRepository {
     return (plan: plan, chapters: chapters);
   }
 
-  Future<ReadingChapter> confirmChapter(int planId, int chapterNumber) async {
-    final resp = await _dio
-        .post('/reading/plans/$planId/chapters/$chapterNumber/confirm');
-    return ReadingChapter.fromJson(Map<String, dynamic>.from(resp.data as Map));
+  Future<void> setChapterDone(int planId, int chapterNumber, bool done) async {
+    final path = '/reading/plans/$planId/chapters/$chapterNumber/confirm';
+    await (done ? _dio.post(path) : _dio.delete(path));
   }
 
   Future<ReadingChapter> rescheduleChapter(

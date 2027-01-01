@@ -3,14 +3,12 @@ class Couple {
     required this.id,
     required this.inviteCode,
     required this.accentColor,
-    required this.pinHash,
     required this.createdAt,
   });
 
   final int id;
   final String inviteCode;
   final String accentColor;
-  final String pinHash;
   final DateTime createdAt;
 
   factory Couple.fromJson(Map<String, dynamic> json) {
@@ -18,7 +16,6 @@ class Couple {
       id: json['id'] as int,
       inviteCode: json['invite_code'] as String,
       accentColor: json['accent_color'] as String,
-      pinHash: json['pin_hash'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }

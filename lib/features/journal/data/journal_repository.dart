@@ -41,8 +41,8 @@ class JournalRepository {
       'page': page,
       'per_page': perPage,
     };
-    if (from != null) queryParams['from'] = from.toIso8601String();
-    if (to != null) queryParams['to'] = to.toIso8601String();
+    if (from != null) queryParams['from'] = from.toUtc().toIso8601String();
+    if (to != null) queryParams['to'] = to.toUtc().toIso8601String();
 
     final response = await _dio.get(
       '/journal/entries',

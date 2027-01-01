@@ -193,3 +193,22 @@ async def test_google_export_unknown_event(client):
         headers=_auth(token),
     )
     assert resp.status_code == 404
+
+
+async def test_event_must_not_end_before_it_starts(client):
+    token = await _register_and_get_token(client, "endfirst@c.com")
+    await _create_couple(client, token)
+    body = {
+        "title": "Dinner",
+        "start_at": "2026-06-01T18:00:00Z",
+        "end_at": "2026-06-01T17:00:00Z",
+    }
+    assert (await client.post("/calendar", json=body, headers=_auth(token))).status_code == 422
+
+    body["end_at"] = "2026-06-01T19:00:00Z"
+    event = (await client.post("/calendar", json=body, headers=_auth(token))).json()
+    url = f"/calendar/{event['id']}"
+    for change in ({"end_at": "2026-06-01T17:00:00Z"}, {"start_at": "2026-06-01T20:00:00Z"}):
+        assert (await client.patch(url, json=change, headers=_auth(token))).status_code == 422
+    moved = {"start_at": "2026-06-02T18:00:00Z", "end_at": "2026-06-02T19:00:00Z"}
+    assert (await client.patch(url, json=moved, headers=_auth(token))).status_code == 200

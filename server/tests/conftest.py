@@ -11,7 +11,7 @@ from db.migrate import run_migrations
 
 
 def _admin_url() -> str:
-    password = os.environ.get("POSTGRES_PASSWORD", "pwd$4$Postgres")
+    password = os.environ["POSTGRES_PASSWORD"]
     return f"postgresql://postgres:{password}@localhost:5432/postgres"
 
 

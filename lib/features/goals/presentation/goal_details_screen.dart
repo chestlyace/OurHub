@@ -9,6 +9,7 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/neu_well.dart';
+import '../../../shared/widgets/try_save.dart';
 import '../data/goals_providers.dart';
 import '../data/goals_repository.dart';
 import '../domain/goal.dart';
@@ -353,16 +354,17 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
   Widget _buildMilestone(GoalTask task, GoalDetailNotifier notifier) {
     final done = task.done;
     return GestureDetector(
-      onLongPress: () => notifier.deleteTask(task.id),
+      onLongPress: () =>
+          trySave(context, () => notifier.deleteTask(task.id)),
       child: NeuCard(
         padding: const EdgeInsets.all(16),
-        onTap: () => notifier.toggleTask(task),
+        onTap: () => trySave(context, () => notifier.toggleTask(task)),
         child: Opacity(
           opacity: done ? 0.7 : 1.0,
           child: Row(
             children: [
               GestureDetector(
-                onTap: () => notifier.toggleTask(task),
+                onTap: () => trySave(context, () => notifier.toggleTask(task)),
                 child: Container(
                   width: 24,
                   height: 24,
@@ -397,6 +399,14 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
     );
   }
 
+  Future<void> _addTask(GoalDetailNotifier notifier) async {
+    final title = _taskController.text.trim();
+    if (title.isEmpty) return;
+    if (await trySave(context, () => notifier.addTask(title))) {
+      _taskController.clear();
+    }
+  }
+
   Widget _buildAddTaskRow(GoalDetailNotifier notifier) {
     return NeuCard(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
@@ -406,10 +416,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
             child: TextField(
               controller: _taskController,
               textInputAction: TextInputAction.done,
-              onSubmitted: (value) {
-                notifier.addTask(value);
-                _taskController.clear();
-              },
+              onSubmitted: (_) => _addTask(notifier),
               decoration: InputDecoration(
                 hintText: 'Add a milestone...',
                 border: InputBorder.none,
@@ -421,10 +428,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
             ),
           ),
           NeuButton(
-            onTap: () {
-              notifier.addTask(_taskController.text);
-              _taskController.clear();
-            },
+            onTap: () => _addTask(notifier),
             size: 40,
             circle: true,
             color: NeuColors.primaryContainer,
@@ -442,19 +446,13 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
   void _onReminderTap(Goal goal, ReminderCadence cadence, bool isActive) {
     final notifier = ref.read(goalDetailProvider(widget.goalId).notifier);
 
-    if (isActive) {
-      notifier.setReminder(
-        null,
+    trySave(
+      context,
+      () => notifier.setReminder(
+        isActive ? null : cadence,
         goal.reminderHour ?? 9,
         goal.reminderMinute ?? 0,
-      );
-      return;
-    }
-
-    notifier.setReminder(
-      cadence,
-      goal.reminderHour ?? 9,
-      goal.reminderMinute ?? 0,
+      ),
     );
   }
 
@@ -467,9 +465,12 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
       ),
     );
     if (picked == null || !mounted) return;
-    ref
-        .read(goalDetailProvider(widget.goalId).notifier)
-        .setReminder(goal.reminderCadence, picked.hour, picked.minute);
+    await trySave(
+      context,
+      () => ref
+          .read(goalDetailProvider(widget.goalId).notifier)
+          .setReminder(goal.reminderCadence, picked.hour, picked.minute),
+    );
   }
 
   void _showMoreMenu(GoalDetailNotifier notifier, Goal goal) {
@@ -549,7 +550,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
-              final deleted = await notifier.deleteGoal();
+              final deleted = await trySave(context, notifier.deleteGoal);
               if (deleted && mounted && context.mounted) {
                 Navigator.pop(context);
               }

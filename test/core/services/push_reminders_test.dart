@@ -77,7 +77,6 @@ final _couple = CoupleWithUser.fromJson({
     'id': 1,
     'invite_code': 'ABC123',
     'accent_color': '#adc6ff',
-    'pin_hash': 'x',
     'created_at': '2026-12-31T12:00:00Z',
   },
   'user': {'id': 1, 'name': 'Alice', 'role': 'owner'},

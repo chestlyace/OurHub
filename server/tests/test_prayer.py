@@ -1,4 +1,7 @@
+import asyncio
 import datetime as _dt
+from zoneinfo import ZoneInfo
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -153,17 +156,17 @@ async def test_create_schedule_and_generate_occurrences(client):
     ).json()
     assert sched["weekdays"] == [0, 2, 4]
     assert sched["time"] == "08:00"
+    today = dt.date.today()
+    monday = today + dt.timedelta(days=7 - today.weekday())
     occ = (
         await client.get(
             f"/prayer/schedules/{sched['id']}/occurrences",
-            params={"from": "2026-09-01", "to": "2026-09-07"},
+            params={"from": monday.isoformat(), "to": (monday + dt.timedelta(days=6)).isoformat()},
             headers=_auth(token),
         )
     ).json()
-    # Sep 1 2026 is Tue(1); weekdays 0,2,4 => Mon/Wed/Fri within Sep 1-7
-    # => 9/2(Wed), 9/4(Fri), 9/7(Mon). (Plan text listed 9/6 in error; 9/6 is a Sunday.)
     dates = {o["occurrence_date"] for o in occ["occurrences"]}
-    assert dates == {"2026-09-02", "2026-09-04", "2026-09-07"}
+    assert dates == {(monday + dt.timedelta(days=n)).isoformat() for n in (0, 2, 4)}
     assert all(o["status"] == "pending" for o in occ["occurrences"])
 
 
@@ -285,7 +288,7 @@ async def test_streak_after_both_confirm(client):
             headers=_auth(alice),
         )
     ).json()
-    today = _dt.date.today().isoformat()
+    today = _dt.datetime.now(ZoneInfo("Africa/Lagos")).date().isoformat()
     await client.post(
         f"/prayer/schedules/{sched['id']}/occurrences/{today}/confirm",
         headers=_auth(alice),
@@ -391,3 +394,82 @@ async def test_streak_calendar_with_confirms(client):
     assert data["total_complete_days"] >= 1
     day_8 = [d for d in data["days"] if d["date"] == "2020-01-08"][0]
     assert day_8["is_complete"] is True
+
+
+async def _schedule(client, email, timezone="Africa/Lagos", **fields):
+    token = await _register_and_get_token(client, email)
+    await client.post(
+        "/couples",
+        json={"name": "A", "accent_color": "#adc6ff", "pin_hash": "x", "timezone": timezone},
+        headers=_auth(token),
+    )
+    body = {"title": "Pray", "weekdays": [0, 1, 2, 3, 4, 5, 6], "time": "08:00", **fields}
+    resp = await client.post("/prayer/schedules", json=body, headers=_auth(token))
+    return token, resp
+
+
+async def test_prayer_is_due_in_the_couples_time_zone(client):
+    token, sched = await _schedule(client, "zone@c.com", timezone="America/New_York")
+    base = f"/prayer/schedules/{sched.json()['id']}/occurrences"
+    # New York is UTC-5 in January and UTC-4 in July; the default grace is one hour.
+    for day, due in (
+        ("2026-01-05", "2026-01-05T14:00:00+00:00"),
+        ("2026-07-06", "2026-07-06T13:00:00+00:00"),
+    ):
+        listed = (
+            await client.get(base, params={"from": day, "to": day}, headers=_auth(token))
+        ).json()["occurrences"][0]
+        confirmed = (await client.post(f"{base}/{day}/confirm", headers=_auth(token))).json()
+        assert listed["due_at"] == confirmed["due_at"] == due
+
+
+async def test_prayer_tick_can_be_undone(client):
+    token, sched = await _schedule(client, "untick@c.com")
+    url = f"/prayer/schedules/{sched.json()['id']}/occurrences/2026-01-05/confirm"
+    done = (await client.post(url, headers=_auth(token))).json()
+    assert done[f"{done['my_slot']}_done"] is True
+    undone = await client.delete(url, headers=_auth(token))
+    assert undone.status_code == 200
+    assert undone.json()["a_done"] is False
+
+
+async def test_delete_schedule(client):
+    token, sched = await _schedule(client, "delsched@c.com")
+    url = f"/prayer/schedules/{sched.json()['id']}"
+    other, _ = await _schedule(client, "delsched-other@c.com")
+    assert (await client.delete(url, headers=_auth(other))).status_code == 404
+    assert (await client.delete(url, headers=_auth(token))).status_code == 204
+    listed = (await client.get("/prayer/schedules", headers=_auth(token))).json()["schedules"]
+    assert listed == []
+
+
+@pytest.mark.parametrize("weekdays", [[7], [-1], []])
+async def test_impossible_weekdays_are_rejected(client, weekdays):
+    _, resp = await _schedule(client, f"wd{len(weekdays)}{sum(weekdays)}@c.com", weekdays=weekdays)
+    assert resp.status_code == 422
+
+
+async def test_bad_occurrence_dates_are_rejected(client):
+    token, sched = await _schedule(client, "baddate@c.com")
+    base = f"/prayer/schedules/{sched.json()['id']}/occurrences"
+    for params in (
+        {"from": "not-a-date"},
+        {"from": "2026-01-01", "to": "2626-01-01"},
+        {"from": "2026-01-01", "to": "2028-01-01"},
+        {"from": "9999-12-31"},
+    ):
+        resp = await client.get(base, params=params, headers=_auth(token))
+        assert resp.status_code == 422, params
+    resp = await client.post(f"{base}/2026-02-30/confirm", headers=_auth(token))
+    assert resp.status_code == 422
+
+
+async def test_both_partners_can_tick_at_the_same_moment(client):
+    alice, sched = await _schedule(client, "same-a@c.com")
+    code = (await client.get("/couples/me", headers=_auth(alice))).json()["couple"]["invite_code"]
+    bob = await _register_and_get_token(client, "same-b@c.com")
+    await client.post("/couples/join", json={"invite_code": code, "name": "B"}, headers=_auth(bob))
+    url = f"/prayer/schedules/{sched.json()['id']}/occurrences/2026-01-05/confirm"
+    results = await asyncio.gather(*(client.post(url, headers=_auth(t)) for t in (alice, bob)))
+    assert [r.status_code for r in results] == [200, 200]
+    assert "done" in [r.json()["status"] for r in results]

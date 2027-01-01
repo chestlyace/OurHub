@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 
@@ -304,3 +306,134 @@ async def test_leave_couple_then_join_another(client):
         headers={"Authorization": f"Bearer {token2}"},
     )
     assert resp3.status_code == 200
+
+
+PIN = "a" * 64
+OTHER_PIN = "b" * 64
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _create(client, token, name="Alice", **extra):
+    return await client.post(
+        "/couples",
+        json={"name": name, "accent_color": "#adc6ff", "pin_hash": PIN, **extra},
+        headers=_auth(token),
+    )
+
+
+async def _join(client, token, code, name="Bob"):
+    return await client.post(
+        "/couples/join", json={"invite_code": code, "name": name}, headers=_auth(token)
+    )
+
+
+async def test_third_person_cannot_join(client):
+    alice, bob, carol = [
+        await _register_and_get_token(client, f"third-{n}@c.com") for n in "abc"
+    ]
+    code = (await _create(client, alice)).json()["invite_code"]
+    assert (await _join(client, bob, code)).status_code == 200
+    assert (await _join(client, carol, code, "Carol")).status_code == 409
+
+
+async def test_two_people_joining_at_once_leaves_two_members(client, db):
+    tokens = [await _register_and_get_token(client, f"race-{n}@c.com") for n in "abcd"]
+    couple = (await _create(client, tokens[0])).json()
+    results = await asyncio.gather(*(_join(client, t, couple["invite_code"]) for t in tokens[1:]))
+    assert sorted(r.status_code for r in results) == [200, 409, 409]
+    members = await db.fetchval(
+        "SELECT COUNT(*) FROM couple_members WHERE couple_id = $1", couple["id"]
+    )
+    assert members == 2
+
+
+async def test_invite_code_changes_when_a_member_leaves(client):
+    alice = await _register_and_get_token(client, "code-a@c.com")
+    bob = await _register_and_get_token(client, "code-b@c.com")
+    old_code = (await _create(client, alice)).json()["invite_code"]
+    await _join(client, bob, old_code)
+    await client.delete("/couples/me", headers=_auth(bob))
+
+    assert (await _join(client, bob, old_code)).status_code == 404
+    new_code = (await client.get("/couples/me", headers=_auth(alice))).json()["couple"]["invite_code"]
+    assert (await _join(client, bob, new_code)).status_code == 200
+
+
+async def test_cannot_create_a_second_couple(client):
+    token = await _register_and_get_token(client, "second@c.com")
+    results = await asyncio.gather(_create(client, token), _create(client, token))
+    assert sorted(r.status_code for r in results) == [201, 409]
+
+
+async def test_me_returns_account_ids(client):
+    tokens = [
+        (await client.post("/auth/register", json={"email": e, "password": "password123"})).json()
+        for e in ("ids-a@c.com", "ids-b@c.com")
+    ]
+    alice, bob = tokens
+    code = (await _create(client, alice["access_token"])).json()["invite_code"]
+    await _join(client, bob["access_token"], code)
+    me = (await client.get("/couples/me", headers=_auth(bob["access_token"]))).json()
+    assert me["user"]["id"] == bob["user_id"]
+    assert me["partner"]["id"] == alice["user_id"]
+
+
+async def test_pin_hash_is_never_sent(client):
+    alice = await _register_and_get_token(client, "hash-a@c.com")
+    bob = await _register_and_get_token(client, "hash-b@c.com")
+    created = await _create(client, alice)
+    joined = await _join(client, bob, created.json()["invite_code"])
+    me = await client.get("/couples/me", headers=_auth(alice))
+    for resp in (created, joined, me):
+        assert "pin_hash" not in resp.text
+
+
+async def _verify(client, token, pin_hash):
+    return await client.post(
+        "/couples/me/pin/verify", json={"pin_hash": pin_hash}, headers=_auth(token)
+    )
+
+
+async def _change_pin(client, token, current, new):
+    return await client.put(
+        "/couples/me/pin",
+        json={"current_pin_hash": current, "new_pin_hash": new},
+        headers=_auth(token),
+    )
+
+
+async def test_verify_pin(client):
+    token = await _register_and_get_token(client, "pin@c.com")
+    await _create(client, token)
+    assert (await _verify(client, token, OTHER_PIN)).status_code == 403
+    assert (await _verify(client, token, PIN)).status_code == 204
+
+
+async def test_pin_guesses_are_limited(client):
+    token = await _register_and_get_token(client, "pinguess@c.com")
+    await _create(client, token)
+    for _ in range(5):
+        assert (await _verify(client, token, OTHER_PIN)).status_code == 403
+    assert (await _verify(client, token, PIN)).status_code == 429
+    assert (await _change_pin(client, token, PIN, OTHER_PIN)).status_code == 429
+
+
+async def test_change_pin(client):
+    token = await _register_and_get_token(client, "pinchange@c.com")
+    await _create(client, token)
+    assert (await _change_pin(client, token, OTHER_PIN, OTHER_PIN)).status_code == 403
+    assert (await _change_pin(client, token, PIN, "1234")).status_code == 422
+    assert (await _change_pin(client, token, PIN, OTHER_PIN)).status_code == 204
+    assert (await _verify(client, token, PIN)).status_code == 403
+    assert (await _verify(client, token, OTHER_PIN)).status_code == 204
+
+
+async def test_couple_keeps_the_time_zone_it_was_created_in(client, db):
+    token = await _register_and_get_token(client, "tz@c.com")
+    assert (await _create(client, token, timezone="Mars/Base")).status_code == 422
+    couple = (await _create(client, token, timezone="America/New_York")).json()
+    stored = await db.fetchval("SELECT timezone FROM couples WHERE id = $1", couple["id"])
+    assert stored == "America/New_York"
