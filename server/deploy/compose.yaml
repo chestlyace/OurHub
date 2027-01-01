@@ -1,0 +1,53 @@
+name: twofold
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  db:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ourhub
+      POSTGRES_DB: ourhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U ourhub -h 127.0.0.1
+      interval: 5s
+      retries: 20
+
+  server:
+    <<: *service
+    build: ..
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://ourhub:${POSTGRES_PASSWORD:?}@db:5432/ourhub
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - server
+
+volumes:
+  db:
+  caddy:
