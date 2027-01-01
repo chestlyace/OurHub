@@ -1,10 +1,13 @@
-from datetime import date, timedelta
-
-from fastapi import APIRouter, Depends, HTTPException, Query
-import asyncpg
 import datetime as dt
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import Field
+import asyncpg
+
+import streaks
 from auth.security import get_current_user
+from couples.members import couple_zone, partner_ids, slot_of
 from database import get_db
 from models import (
     PrayerPointCreate,
@@ -15,20 +18,22 @@ from models import (
     PrayerOccurrenceResponse,
     PrayerRescheduleRequest,
     ReminderToggleRequest,
-    StreakCalendarDay,
-    StreakCalendarPartner,
     StreakCalendarResponse,
     StreakResponse,
 )
 
 prayer_router = APIRouter(prefix="/prayer", tags=["prayer"])
 
+# Bounded so that adding a time and zone can't run off the calendar.
+OccurrenceDate = Annotated[dt.date, Field(ge=dt.date(2000, 1, 1), le=dt.date(2100, 1, 1))]
+MAX_RANGE = dt.timedelta(days=366)
+
 # SELECT list needs the `pp.` prefix (LEFT JOIN users); RETURNING lists must not.
 PP_SELECT = (
     "pp.id, pp.couple_id, pp.author_id, pp.title, pp.note, "
-    "pp.a_done, pp.b_done, pp.done_at, pp.created_at"
+    "pp.a_user_id, pp.b_user_id, pp.a_done, pp.b_done, pp.done_at, pp.created_at"
 )
-PP_RETURN = "id, couple_id, author_id, title, note, a_done, b_done, done_at, created_at"
+PP_RETURN = PP_SELECT.replace("pp.", "")
 
 
 async def _get_couple_id(db: asyncpg.Connection, user_id: int) -> int:
@@ -41,16 +46,7 @@ async def _get_couple_id(db: asyncpg.Connection, user_id: int) -> int:
     return row["couple_id"]
 
 
-async def _partner_ids(db: asyncpg.Connection, couple_id: int):
-    rows = await db.fetch(
-        "SELECT user_id FROM couple_members WHERE couple_id = $1 ORDER BY user_id ASC",
-        couple_id,
-    )
-    ids = [r["user_id"] for r in rows]
-    return (ids[0], ids[1]) if len(ids) == 2 else (ids[0], ids[0])
-
-
-def _row_to_point(row) -> PrayerPointResponse:
+def _row_to_point(row, user_id: int, a_id: int) -> PrayerPointResponse:
     a_done = bool(row["a_done"])
     b_done = bool(row["b_done"])
     return PrayerPointResponse(
@@ -63,6 +59,7 @@ def _row_to_point(row) -> PrayerPointResponse:
         done=a_done and b_done,
         a_done=a_done,
         b_done=b_done,
+        my_slot=slot_of(row, user_id, a_id),
         done_at=row["done_at"],
         created_at=row["created_at"],
     )
@@ -75,7 +72,7 @@ async def create_prayer_point(
     db: asyncpg.Connection = Depends(get_db),
 ):
     couple_id = await _get_couple_id(db, user_id)
-    a_id, b_id = await _partner_ids(db, couple_id)
+    a_id, b_id = await partner_ids(db, couple_id)
     row = await db.fetchrow(
         f"INSERT INTO prayer_points (couple_id, author_id, title, note, a_user_id, b_user_id) "
         f"VALUES ($1, $2, $3, $4, $5, $6) RETURNING {PP_RETURN}",
@@ -86,7 +83,7 @@ async def create_prayer_point(
         a_id,
         b_id,
     )
-    return _row_to_point(row)
+    return _row_to_point(row, user_id, a_id)
 
 
 @prayer_router.get("/points", response_model=dict)
@@ -101,7 +98,8 @@ async def list_prayer_points(
         f"WHERE pp.couple_id = $1 ORDER BY pp.created_at DESC",
         couple_id,
     )
-    return {"points": [_row_to_point(r) for r in rows]}
+    a_id, _ = await partner_ids(db, couple_id)
+    return {"points": [_row_to_point(r, user_id, a_id) for r in rows]}
 
 
 @prayer_router.patch("/points/{point_id}", response_model=PrayerPointResponse)
@@ -113,14 +111,14 @@ async def update_prayer_point(
 ):
     couple_id = await _get_couple_id(db, user_id)
     existing = await db.fetchrow(
-        "SELECT id FROM prayer_points WHERE id = $1 AND couple_id = $2",
+        "SELECT a_user_id, b_user_id FROM prayer_points WHERE id = $1 AND couple_id = $2",
         point_id,
         couple_id,
     )
     if not existing:
         raise HTTPException(status_code=404, detail="Prayer point not found")
 
-    a_id, b_id = await _partner_ids(db, couple_id)
+    a_id, _ = await partner_ids(db, couple_id)
     sets, params, idx = [], [], 1
     for col, val in (("title", body.title), ("note", body.note)):
         if val is not None:
@@ -128,7 +126,7 @@ async def update_prayer_point(
             params.append(val)
             idx += 1
     if body.done is not None:
-        col = "a_done" if user_id == a_id else "b_done"
+        col = f"{slot_of(existing, user_id, a_id)}_done"
         sets.append(f"{col} = ${idx}")
         params.append(body.done)
         idx += 1
@@ -141,9 +139,8 @@ async def update_prayer_point(
             *params,
         )
         if body.done is not None:
-            other = "b_done" if user_id == a_id else "a_done"
             await db.execute(
-                f"UPDATE prayer_points SET done_at = CASE WHEN {col} AND {other} THEN NOW() ELSE NULL END WHERE id = $1",
+                "UPDATE prayer_points SET done_at = CASE WHEN a_done AND b_done THEN NOW() ELSE NULL END WHERE id = $1",
                 point_id,
             )
             row = await db.fetchrow(
@@ -152,7 +149,7 @@ async def update_prayer_point(
                 f"WHERE pp.id = $1",
                 point_id,
             )
-    return _row_to_point(row)
+    return _row_to_point(row, user_id, a_id)
 
 
 @prayer_router.delete("/points/{point_id}", status_code=204)
@@ -181,6 +178,7 @@ SCHED_RETURN_COLUMNS = (
     "id, couple_id, created_by, title, weekdays, time, "
     "grace_minutes, reminder_enabled"
 )
+
 
 # python weekday() Mon=0 .. Sun=6 matches our stored 0..6
 def _gen_occurrences(weekdays, from_d, to_d):
@@ -236,15 +234,23 @@ async def list_schedules(
     return {"schedules": [_row_to_sched(r) for r in rows]}
 
 
-@prayer_router.get("/schedules/{schedule_id}/occurrences", response_model=dict)
-async def list_occurrences(
+@prayer_router.delete("/schedules/{schedule_id}", status_code=204, response_class=Response)
+async def delete_schedule(
     schedule_id: int,
-    from_: str | None = Query(None, alias="from"),
-    to: str | None = Query(None, alias="to"),
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
     couple_id = await _get_couple_id(db, user_id)
+    result = await db.execute(
+        "DELETE FROM prayer_schedules WHERE id = $1 AND couple_id = $2",
+        schedule_id,
+        couple_id,
+    )
+    if result == "DELETE 0":
+        raise HTTPException(status_code=404, detail="Schedule not found")
+
+
+async def _get_schedule(db: asyncpg.Connection, schedule_id: int, couple_id: int):
     sched = await db.fetchrow(
         f"SELECT {SCHED_COLUMNS} FROM prayer_schedules s WHERE s.id = $1 AND s.couple_id = $2",
         schedule_id,
@@ -252,10 +258,24 @@ async def list_occurrences(
     )
     if not sched:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    from_d = dt.date.fromisoformat(from_) if from_ else dt.date.today()
-    to_d = dt.date.fromisoformat(to) if to else from_d
-    now = dt.datetime.now(dt.timezone.utc)
-    days = _gen_occurrences(sched["weekdays"], from_d, to_d)
+    return sched
+
+
+@prayer_router.get("/schedules/{schedule_id}/occurrences", response_model=dict)
+async def list_occurrences(
+    schedule_id: int,
+    from_: OccurrenceDate | None = Query(None, alias="from"),
+    to: OccurrenceDate | None = Query(None),
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    couple_id = await _get_couple_id(db, user_id)
+    sched = await _get_schedule(db, schedule_id, couple_id)
+    zone = await couple_zone(db, couple_id)
+    from_d = from_ or dt.datetime.now(zone).date()
+    to_d = to or from_d
+    if to_d - from_d > MAX_RANGE:
+        raise HTTPException(status_code=422, detail="The range can't be longer than a year")
     conf_rows = await db.fetch(
         "SELECT * FROM prayer_confirmations WHERE schedule_id = $1 "
         "AND occurrence_date >= $2 AND occurrence_date <= $3",
@@ -264,47 +284,39 @@ async def list_occurrences(
         to_d,
     )
     conf_by_date = {r["occurrence_date"]: r for r in conf_rows}
-    a_id, b_id = await _partner_ids(db, couple_id)
-    out = []
-    for d in days:
-        base = dt.datetime.combine(d, sched["time"], tzinfo=dt.timezone.utc)
-        due = base + dt.timedelta(minutes=sched["grace_minutes"])
-        conf = conf_by_date.get(d)
-        a_done = bool(conf["a_done"]) if conf else False
-        b_done = bool(conf["b_done"]) if conf else False
-        rescheduled = bool(conf["rescheduled"]) if conf else False
-        eff_due = conf["rescheduled_due_at"] if (conf and conf["rescheduled_due_at"]) else due
-        status = _status(eff_due, a_done, b_done, rescheduled, now)
-        out.append(
-            PrayerOccurrenceResponse(
-                occurrence_date=d.isoformat(),
-                due_at=due.isoformat(),
-                effective_due_at=eff_due.isoformat(),
-                status=status,
-                a_done=a_done,
-                b_done=b_done,
-                rescheduled=rescheduled,
-            ).model_dump()
+    a_id, _ = await partner_ids(db, couple_id)
+    return {
+        "occurrences": [
+            _to_occurrence(d, conf_by_date.get(d), sched, zone, user_id, a_id)
+            for d in _gen_occurrences(sched["weekdays"], from_d, to_d)
+        ]
+    }
+
+
+async def _update_occurrence(db, schedule_id, day, user_id, change):
+    """Applies change(slot) -> (SQL assignments, values) to the day's row, creating it if needed."""
+    couple_id = await _get_couple_id(db, user_id)
+    sched = await _get_schedule(db, schedule_id, couple_id)
+    a_id, b_id = await partner_ids(db, couple_id)
+    async with db.transaction():
+        # The no-op update returns, and locks, the row when it already exists.
+        conf = await db.fetchrow(
+            "INSERT INTO prayer_confirmations (schedule_id, occurrence_date, a_user_id, b_user_id) "
+            "VALUES ($1, $2, $3, $4) ON CONFLICT (schedule_id, occurrence_date) "
+            "DO UPDATE SET schedule_id = EXCLUDED.schedule_id RETURNING *",
+            schedule_id,
+            day,
+            a_id,
+            b_id,
         )
-    return {"occurrences": out}
-
-
-async def _ensure_conf(db, schedule_id, occurrence_date, a_id, b_id):
-    existing = await db.fetchrow(
-        "SELECT * FROM prayer_confirmations WHERE schedule_id = $1 AND occurrence_date = $2",
-        schedule_id,
-        occurrence_date,
-    )
-    if existing:
-        return existing
-    return await db.fetchrow(
-        "INSERT INTO prayer_confirmations (schedule_id, occurrence_date, a_user_id, b_user_id) "
-        "VALUES ($1, $2, $3, $4) RETURNING *",
-        schedule_id,
-        occurrence_date,
-        a_id,
-        b_id,
-    )
+        assignments, values = change(slot_of(conf, user_id, a_id))
+        conf = await db.fetchrow(
+            f"UPDATE prayer_confirmations SET {assignments} WHERE id = $1 RETURNING *",
+            conf["id"],
+            *values,
+        )
+    zone = await couple_zone(db, couple_id)
+    return _to_occurrence(day, conf, sched, zone, user_id, a_id)
 
 
 @prayer_router.post(
@@ -313,29 +325,28 @@ async def _ensure_conf(db, schedule_id, occurrence_date, a_id, b_id):
 )
 async def confirm_occurrence(
     schedule_id: int,
-    occurrence_date: str,
+    occurrence_date: OccurrenceDate,
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    couple_id = await _get_couple_id(db, user_id)
-    sched = await db.fetchrow(
-        "SELECT id, time, grace_minutes FROM prayer_schedules WHERE id = $1 AND couple_id = $2",
-        schedule_id,
-        couple_id,
+    return await _update_occurrence(
+        db, schedule_id, occurrence_date, user_id, lambda slot: (f"{slot}_done = TRUE", ())
     )
-    if not sched:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    a_id, b_id = await _partner_ids(db, couple_id)
-    if user_id not in (a_id, b_id):
-        raise HTTPException(status_code=403, detail="Not a member")
-    conf = await _ensure_conf(db, schedule_id, dt.date.fromisoformat(occurrence_date), a_id, b_id)
-    col = "a_done" if user_id == a_id else "b_done"
-    conf = await db.fetchrow(
-        f"UPDATE prayer_confirmations SET {col} = TRUE WHERE id = $1 RETURNING *",
-        conf["id"],
+
+
+@prayer_router.delete(
+    "/schedules/{schedule_id}/occurrences/{occurrence_date}/confirm",
+    response_model=PrayerOccurrenceResponse,
+)
+async def unconfirm_occurrence(
+    schedule_id: int,
+    occurrence_date: OccurrenceDate,
+    user_id: int = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    return await _update_occurrence(
+        db, schedule_id, occurrence_date, user_id, lambda slot: (f"{slot}_done = FALSE", ())
     )
-    now = dt.datetime.now(dt.timezone.utc)
-    return _conf_to_occurrence(conf, sched, now)
 
 
 @prayer_router.post(
@@ -344,29 +355,18 @@ async def confirm_occurrence(
 )
 async def reschedule_occurrence(
     schedule_id: int,
-    occurrence_date: str,
+    occurrence_date: OccurrenceDate,
     body: PrayerRescheduleRequest,
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    couple_id = await _get_couple_id(db, user_id)
-    sched = await db.fetchrow(
-        "SELECT id, time, grace_minutes FROM prayer_schedules WHERE id = $1 AND couple_id = $2",
+    return await _update_occurrence(
+        db,
         schedule_id,
-        couple_id,
+        occurrence_date,
+        user_id,
+        lambda _: ("rescheduled = TRUE, rescheduled_due_at = $2", (body.to,)),
     )
-    if not sched:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    a_id, b_id = await _partner_ids(db, couple_id)
-    conf = await _ensure_conf(db, schedule_id, dt.date.fromisoformat(occurrence_date), a_id, b_id)
-    conf = await db.fetchrow(
-        "UPDATE prayer_confirmations SET rescheduled = TRUE, rescheduled_due_at = $1 "
-        "WHERE id = $2 RETURNING *",
-        body.to,
-        conf["id"],
-    )
-    now = dt.datetime.now(dt.timezone.utc)
-    return _conf_to_occurrence(conf, sched, now)
 
 
 @prayer_router.post("/schedules/{schedule_id}/reminder", response_model=PrayerScheduleResponse)
@@ -402,19 +402,33 @@ def _row_to_sched(row) -> PrayerScheduleResponse:
     )
 
 
-def _conf_to_occurrence(conf, sched, now):
-    base = dt.datetime.combine(conf["occurrence_date"], sched["time"], tzinfo=dt.timezone.utc)
-    due = base + dt.timedelta(minutes=sched["grace_minutes"])
-    eff = conf["rescheduled_due_at"] if conf["rescheduled_due_at"] else due
-    status = _status(eff, conf["a_done"], conf["b_done"], conf["rescheduled"], now)
+def _to_occurrence(day, conf, sched, zone, user_id, a_id) -> PrayerOccurrenceResponse:
+    start = dt.datetime.combine(day, sched["time"], tzinfo=zone).astimezone(dt.timezone.utc)
+    due = start + dt.timedelta(minutes=sched["grace_minutes"])
+    a_done = bool(conf and conf["a_done"])
+    b_done = bool(conf and conf["b_done"])
+    rescheduled = bool(conf and conf["rescheduled"])
+    effective = (conf and conf["rescheduled_due_at"]) or due
+    now = dt.datetime.now(dt.timezone.utc)
     return PrayerOccurrenceResponse(
-        occurrence_date=conf["occurrence_date"].isoformat(),
+        occurrence_date=day.isoformat(),
         due_at=due.isoformat(),
-        effective_due_at=eff.isoformat(),
-        status=status,
-        a_done=bool(conf["a_done"]),
-        b_done=bool(conf["b_done"]),
-        rescheduled=bool(conf["rescheduled"]),
+        effective_due_at=effective.isoformat(),
+        status=_status(effective, a_done, b_done, rescheduled, now),
+        a_done=a_done,
+        b_done=b_done,
+        my_slot=slot_of(conf, user_id, a_id),
+        rescheduled=rescheduled,
+    )
+
+
+async def _activity(db: asyncpg.Connection, couple_id: int, _zone):
+    return await db.fetch(
+        "SELECT DISTINCT pc.occurrence_date AS day, "
+        "UNNEST(ARRAY[pc.a_user_id, pc.b_user_id]) AS user_id "
+        "FROM prayer_confirmations pc JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
+        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done",
+        couple_id,
     )
 
 
@@ -423,190 +437,16 @@ async def prayer_streak(
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    couple_id = await _get_couple_id(db, user_id)
-
-    members = await db.fetch(
-        "SELECT user_id FROM couple_members WHERE couple_id = $1",
-        couple_id,
-    )
-    if len(members) < 2:
-        return StreakResponse(current_streak=0, longest_streak=0)
-
-    partner_ids = [m["user_id"] for m in members]
-
-    rows = await db.fetch(
-        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
-        "FROM prayer_confirmations pc "
-        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
-        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
-        "GROUP BY pc.occurrence_date, pc.a_user_id, pc.b_user_id",
-        couple_id,
-    )
-
-    day_authors: dict[date, set[int]] = {}
-    for row in rows:
-        d = row["day"]
-        if d not in day_authors:
-            day_authors[d] = set()
-        day_authors[d].add(row["a_user_id"])
-        day_authors[d].add(row["b_user_id"])
-
-    complete_days = sorted(
-        d for d, authors in day_authors.items()
-        if all(pid in authors for pid in partner_ids)
-    )
-
-    if not complete_days:
-        return StreakResponse(current_streak=0, longest_streak=0)
-
-    today = date.today()
-    current_streak = 0
-    check_date = today
-    while check_date in day_authors and all(
-        pid in day_authors[check_date] for pid in partner_ids
-    ):
-        current_streak += 1
-        check_date -= timedelta(days=1)
-
-    if current_streak == 0:
-        yesterday = today - timedelta(days=1)
-        check_date = yesterday
-        while check_date in day_authors and all(
-            pid in day_authors[check_date] for pid in partner_ids
-        ):
-            current_streak += 1
-            check_date -= timedelta(days=1)
-
-    longest_streak = 1
-    run = 1
-    for i in range(1, len(complete_days)):
-        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
-            run += 1
-            longest_streak = max(longest_streak, run)
-        else:
-            run = 1
-
-    longest_streak = max(longest_streak, current_streak)
-
-    return StreakResponse(
-        current_streak=current_streak,
-        longest_streak=longest_streak,
-    )
+    return await streaks.streak(db, await _get_couple_id(db, user_id), _activity)
 
 
 @prayer_router.get("/streak/calendar", response_model=StreakCalendarResponse)
 async def prayer_streak_calendar(
-    month: int = Query(None, ge=1, le=12),
-    year: int = Query(None, ge=2020, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    year: int | None = Query(None, ge=2020, le=2100),
     user_id: int = Depends(get_current_user),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    couple_id = await _get_couple_id(db, user_id)
-    today = date.today()
-    m = month or today.month
-    y = year or today.year
-    first_day = date(y, m, 1)
-    if m == 12:
-        last_day = date(y + 1, 1, 1) - timedelta(days=1)
-    else:
-        last_day = date(y, m + 1, 1) - timedelta(days=1)
-
-    members = await db.fetch(
-        "SELECT user_id, name, favorite_color FROM couple_members WHERE couple_id = $1",
-        couple_id,
-    )
-    partner_ids = [m["user_id"] for m in members]
-
-    month_rows = await db.fetch(
-        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
-        "FROM prayer_confirmations pc "
-        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
-        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
-        "AND pc.occurrence_date >= $2 AND pc.occurrence_date <= $3",
-        couple_id, first_day, last_day,
-    )
-
-    month_authors: dict[date, set[int]] = {}
-    for row in month_rows:
-        d = row["day"]
-        if d not in month_authors:
-            month_authors[d] = set()
-        month_authors[d].add(row["a_user_id"])
-        month_authors[d].add(row["b_user_id"])
-
-    all_rows = await db.fetch(
-        "SELECT pc.occurrence_date as day, pc.a_user_id, pc.b_user_id "
-        "FROM prayer_confirmations pc "
-        "JOIN prayer_schedules ps ON ps.id = pc.schedule_id "
-        "WHERE ps.couple_id = $1 AND pc.a_done AND pc.b_done "
-        "GROUP BY pc.occurrence_date, pc.a_user_id, pc.b_user_id",
-        couple_id,
-    )
-
-    all_authors: dict[date, set[int]] = {}
-    for row in all_rows:
-        d = row["day"]
-        if d not in all_authors:
-            all_authors[d] = set()
-        all_authors[d].add(row["a_user_id"])
-        all_authors[d].add(row["b_user_id"])
-
-    complete_days = sorted(
-        d for d, authors in all_authors.items()
-        if all(pid in authors for pid in partner_ids)
-    )
-
-    current_streak = 0
-    if complete_days:
-        check_date = today
-        while check_date in all_authors and all(
-            pid in all_authors[check_date] for pid in partner_ids
-        ):
-            current_streak += 1
-            check_date -= timedelta(days=1)
-        if current_streak == 0:
-            yesterday = today - timedelta(days=1)
-            check_date = yesterday
-            while check_date in all_authors and all(
-                pid in all_authors[check_date] for pid in partner_ids
-            ):
-                current_streak += 1
-                check_date -= timedelta(days=1)
-
-    longest_streak = 1
-    run = 1
-    for i in range(1, len(complete_days)):
-        if complete_days[i] - complete_days[i - 1] == timedelta(days=1):
-            run += 1
-            longest_streak = max(longest_streak, run)
-        else:
-            run = 1
-    longest_streak = max(longest_streak, current_streak) if complete_days else 0
-
-    days = []
-    d = first_day
-    while d <= last_day:
-        authors = list(month_authors.get(d, set()))
-        days.append(StreakCalendarDay(
-            date=d.isoformat(),
-            authors=authors,
-            is_complete=all(pid in authors for pid in partner_ids),
-        ))
-        d += timedelta(days=1)
-
-    partners = [
-        StreakCalendarPartner(
-            user_id=m["user_id"],
-            name=m["name"],
-            favorite_color=m.get("favorite_color"),
-        )
-        for m in members
-    ]
-
-    return StreakCalendarResponse(
-        days=days,
-        current_streak=current_streak,
-        longest_streak=longest_streak,
-        total_complete_days=len(complete_days),
-        partners=partners,
+    return await streaks.streak_calendar(
+        db, await _get_couple_id(db, user_id), _activity, month, year
     )

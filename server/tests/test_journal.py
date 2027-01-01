@@ -355,3 +355,40 @@ async def test_streak_only_one_partner(client):
     data = resp.json()
     assert data["current_streak"] == 0
     assert data["longest_streak"] == 0
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def test_entries_of_a_partner_who_left_keep_their_name(client):
+    alice = await _register_and_get_token(client, "left-a@c.com")
+    code = (await _create_couple(client, alice))["invite_code"]
+    bob = await _register_and_get_token(client, "left-b@c.com")
+    await client.post(
+        "/couples/join", json={"invite_code": code, "name": "Bob"}, headers=_auth(bob)
+    )
+    await client.patch(
+        "/couples/me/profile", json={"name": "Bobby", "favorite_color": "#112233"}, headers=_auth(bob)
+    )
+    entry = (await client.post("/journal/entries", json={"text": "Hi"}, headers=_auth(bob))).json()
+    await client.delete("/couples/me", headers=_auth(bob))
+    # In a new couple under another name, the old entry is unaffected.
+    await client.post(
+        "/couples",
+        json={"name": "Robert", "accent_color": "#adc6ff", "pin_hash": "x"}, headers=_auth(bob),
+    )
+
+    listed = (await client.get("/journal/entries", headers=_auth(alice))).json()
+    single = (await client.get(f"/journal/entries/{entry['id']}", headers=_auth(alice))).json()
+    assert listed["total"] == len(listed["entries"]) == 1
+    for shown in (listed["entries"][0], single):
+        assert shown["author_name"] == "Bobby"
+        assert shown["author_favorite_color"] == "#112233"
+
+
+async def test_bad_date_filter_is_rejected(client):
+    token = await _register_and_get_token(client, "badfilter@c.com")
+    await _create_couple(client, token)
+    resp = await client.get("/journal/entries", params={"from": "nope"}, headers=_auth(token))
+    assert resp.status_code == 422
