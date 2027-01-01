@@ -44,16 +44,16 @@ class JournalEntryCard extends StatelessWidget {
   }
 
   String _formatTimestamp(DateTime dt) {
-    final gmt1 = dt.add(const Duration(hours: 1));
+    final local = dt.toLocal();
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final date = DateTime(gmt1.year, gmt1.month, gmt1.day);
     final time =
-        '${gmt1.hour.toString().padLeft(2, '0')}:${gmt1.minute.toString().padLeft(2, '0')}';
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 
-    if (date == today) return time;
-    if (date == today.subtract(const Duration(days: 1))) return 'Yesterday $time';
-    return '${gmt1.day}/${gmt1.month}/${gmt1.year} $time';
+    if (DateUtils.isSameDay(local, now)) return time;
+    if (DateUtils.isSameDay(local, DateUtils.addDaysToDate(now, -1))) {
+      return 'Yesterday $time';
+    }
+    return '${local.day}/${local.month}/${local.year} $time';
   }
 
   void _showContextMenu(BuildContext context) {

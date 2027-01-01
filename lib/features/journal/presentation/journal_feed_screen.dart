@@ -1,21 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ourhub/core/providers/auth_provider.dart';
 import 'package:ourhub/features/journal/data/journal_providers.dart';
 import 'package:ourhub/features/journal/data/journal_repository.dart';
+import 'package:ourhub/features/journal/domain/journal_entry.dart';
 import 'package:ourhub/features/journal/presentation/filter_journal_sheet.dart';
 import 'package:ourhub/features/journal/presentation/widgets/journal_entry_card.dart';
-import 'package:ourhub/features/journal/presentation/widgets/streak_calendar_sheet.dart';
 
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
+import 'package:ourhub/shared/widgets/confirm_delete.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
-
-final _currentUserIdProvider = FutureProvider<int>((ref) async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getInt('user_id') ?? 0;
-});
+import 'package:ourhub/shared/widgets/streak_calendar_sheet.dart';
+import 'package:ourhub/shared/widgets/try_save.dart';
 
 class JournalFeedScreen extends ConsumerWidget {
   const JournalFeedScreen({super.key});
@@ -24,7 +22,7 @@ class JournalFeedScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final feedAsync = ref.watch(journalFeedProvider);
     final streakAsync = ref.watch(journalStreakProvider);
-    final userIdAsync = ref.watch(_currentUserIdProvider);
+    final userId = ref.watch(authStateProvider.select((auth) => auth.userId));
 
     return Scaffold(
       backgroundColor: NeuColors.background,
@@ -61,130 +59,40 @@ class JournalFeedScreen extends ConsumerWidget {
                   ),
                   data: (entries) => RefreshIndicator(
                     onRefresh: () async {
-                      ref.read(journalFeedProvider.notifier).refresh();
                       ref.invalidate(journalStreakProvider);
+                      await trySave(context,
+                          ref.read(journalFeedProvider.notifier).refresh);
                     },
                     child: CustomScrollView(
                       reverse: true,
                       slivers: [
                         SliverPadding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
-                          sliver: SliverList(
-                            delegate: SliverChildListDelegate([
-                              const SizedBox(height: 120),
-                              ...entries.map(
-                                (entry) => userIdAsync.when(
-                                  loading: () => const SizedBox.shrink(),
-                                  error: (_, _) => JournalEntryCard(
-                                    entry: entry,
-                                    currentUserId: 0,
-                                  ),
-                                  data: (userId) => JournalEntryCard(
-                                    entry: entry,
-                                    currentUserId: userId,
-                                    onDelete: entry.authorId == userId
-                                        ? () async {
-                                            final confirmed =
-                                                await showDialog<bool>(
-                                              context: context,
-                                              builder: (ctx) => AlertDialog(
-                                                title:
-                                                    const Text('Delete entry?'),
-                                                content: const Text(
-                                                    'This cannot be undone.'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.of(ctx)
-                                                            .pop(false),
-                                                    child:
-                                                        const Text('Cancel'),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.of(ctx)
-                                                            .pop(true),
-                                                    child: Text(
-                                                      'Delete',
-                                                      style: TextStyle(
-                                                          color:
-                                                              NeuColors.error),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                            if (confirmed == true) {
-                                              try {
-                                                final repo = ref.read(
-                                                    journalRepositoryProvider);
-                                                await repo
-                                                    .deleteEntry(entry.id);
-                                                ref.invalidate(
-                                                    journalFeedProvider);
-                                                ref.invalidate(
-                                                    journalStreakProvider);
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                          'Entry deleted'),
-                                                    ),
-                                                  );
-                                                }
-                                              } catch (_) {
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                          'Failed to delete'),
-                                                    ),
-                                                  );
-                                                }
-                                              }
-                                            }
-                                          }
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                              if (entries.isEmpty)
-                                SizedBox(
-                                  height:
-                                      MediaQuery.of(context).size.height * 0.35,
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.book_outlined,
-                                          size: 64,
-                                          color: NeuColors.onSurfaceVariant
-                                              .withValues(alpha: 0.4),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Text(
-                                          'No journal entries yet',
-                                          style: AppTextStyles.headlineSm
-                                              .copyWith(
-                                            color: NeuColors.onSurfaceVariant,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          'Tap + to write your first entry',
-                                          style: AppTextStyles.bodyMd.copyWith(
-                                            color: NeuColors.onSurfaceVariant
-                                                .withValues(alpha: 0.6),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ]),
+                          sliver: SliverList.builder(
+                            itemCount:
+                                1 + (entries.isEmpty ? 1 : entries.length),
+                            itemBuilder: (context, index) {
+                              if (index == 0) {
+                                return const SizedBox(height: 120);
+                              }
+                              if (entries.isEmpty) return _buildEmpty(context);
+                              // Building the oldest entry means it is almost
+                              // in view.
+                              if (index == entries.length) {
+                                ref
+                                    .read(journalFeedProvider.notifier)
+                                    .loadMore();
+                              }
+                              final entry = entries[index - 1];
+                              return JournalEntryCard(
+                                key: ValueKey(entry.id),
+                                entry: entry,
+                                currentUserId: userId ?? 0,
+                                onDelete: entry.authorId == userId
+                                    ? () => _delete(context, ref, entry)
+                                    : null,
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -207,6 +115,58 @@ class JournalFeedScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _delete(
+      BuildContext context, WidgetRef ref, JournalEntry entry) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final feed = ref.read(journalFeedProvider.notifier);
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Delete entry?',
+      message: 'This cannot be undone.',
+    );
+    if (!confirmed || !context.mounted) return;
+    final repo = ref.read(journalRepositoryProvider);
+    if (!await trySave(context, () => repo.deleteEntry(entry.id))) return;
+    feed.removeEntry(entry.id);
+    messenger.showSnackBar(const SnackBar(content: Text('Entry deleted')));
+  }
+
+  Widget _buildEmpty(BuildContext context) {
+    return SizedBox(
+      height:
+          MediaQuery.of(context).size.height * 0.35,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.book_outlined,
+              size: 64,
+              color: NeuColors.onSurfaceVariant
+                  .withValues(alpha: 0.4),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No journal entries yet',
+              style: AppTextStyles.headlineSm
+                  .copyWith(
+                color: NeuColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tap + to write your first entry',
+              style: AppTextStyles.bodyMd.copyWith(
+                color: NeuColors.onSurfaceVariant
+                    .withValues(alpha: 0.6),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -250,14 +210,10 @@ class JournalFeedScreen extends ConsumerWidget {
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
             data: (streak) => GestureDetector(
-                onTap: () {
-                  showModalBottomSheet(
-                    context: context,
-                    backgroundColor: Colors.transparent,
-                    isScrollControlled: true,
-                    builder: (_) => const StreakCalendarSheet(),
-                  );
-                },
+                onTap: () => StreakCalendarSheet.show(
+                  context,
+                  load: ref.read(journalRepositoryProvider).getStreakCalendar,
+                ),
                 child: Container(
                   margin: const EdgeInsets.only(right: 8),
                   child: NeuCard(

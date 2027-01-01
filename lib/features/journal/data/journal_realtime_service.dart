@@ -1,98 +1,129 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/network/api_client_provider.dart';
+import '../../../core/providers/auth_provider.dart';
 
 class JournalRealtimeEvent {
-  const JournalRealtimeEvent({
-    required this.type,
-    required this.entryId,
-    required this.authorId,
-    required this.createdAt,
-  });
+  const JournalRealtimeEvent({required this.type, this.entryId});
 
+  /// `new_entry`, or `reconnected` when entries may have been missed.
   final String type;
-  final int entryId;
-  final int authorId;
-  final String createdAt;
-
-  factory JournalRealtimeEvent.fromJson(Map<String, dynamic> json) {
-    return JournalRealtimeEvent(
-      type: json['type'] as String,
-      entryId: json['entry_id'] as int,
-      authorId: json['author_id'] as int,
-      createdAt: json['created_at'] as String,
-    );
-  }
+  final int? entryId;
 }
 
 class JournalRealtimeService {
-  JournalRealtimeService({required this.token})
-      : _baseUrl = AppConfig.apiBaseUrl;
+  JournalRealtimeService({
+    required this.baseUrl,
+    required this.readToken,
+    required this.renewToken,
+    this.firstDelay = const Duration(seconds: 1),
+  });
 
-  final String token;
-  final String _baseUrl;
+  static const _tokenRefused = 4001;
+  static const _noCouple = 4004;
 
+  final String baseUrl;
+
+  /// The current access token, or null once signed out.
+  final Future<String?> Function() readToken;
+  final Future<void> Function() renewToken;
+  final Duration firstDelay;
+
+  final _controller = StreamController<JournalRealtimeEvent>.broadcast();
   WebSocketChannel? _channel;
   Timer? _reconnectTimer;
-  int _reconnectAttempts = 0;
-  static const int _maxReconnectDelay = 32;
-  final StreamController<JournalRealtimeEvent> _controller =
-      StreamController<JournalRealtimeEvent>.broadcast();
+  int _failures = 0;
+  bool _wasConnected = false;
+  bool _disposed = false;
 
   Stream<JournalRealtimeEvent> get events => _controller.stream;
 
-  void connect() {
-    final wsUrl = _baseUrl.replaceFirst('http', 'ws');
-    final uri = Uri.parse('$wsUrl/ws/journal?token=$token');
+  Future<void> connect() async {
+    final token = await readToken();
+    if (token == null || _disposed) return;
 
-    _channel = WebSocketChannel.connect(uri);
-
-    _channel!.stream.listen(
-      (data) {
-        _reconnectAttempts = 0;
-        try {
-          final json = jsonDecode(data as String) as Map<String, dynamic>;
-          final event = JournalRealtimeEvent.fromJson(json);
-          _controller.add(event);
-        } catch (_) {
-          // Ignore malformed messages
-        }
-      },
-      onError: (_) => _scheduleReconnect(),
-      onDone: _scheduleReconnect,
+    final channel = WebSocketChannel.connect(
+        Uri.parse('${baseUrl.replaceFirst('http', 'ws')}/ws/journal'));
+    _channel = channel;
+    try {
+      await channel.ready;
+    } catch (_) {
+      return _scheduleReconnect();
+    }
+    if (_disposed) {
+      channel.sink.close();
+      return;
+    }
+    channel.stream.listen(
+      _onMessage,
+      onError: (_) {},
+      onDone: () => _onClosed(channel.closeCode),
     );
+    channel.sink.add(jsonEncode({'token': token}));
+  }
+
+  void _onMessage(dynamic data) {
+    if (_disposed) return;
+    final message = jsonDecode(data as String) as Map<String, dynamic>;
+    switch (message['type']) {
+      case 'ready':
+        _failures = 0;
+        if (_wasConnected) {
+          _controller.add(const JournalRealtimeEvent(type: 'reconnected'));
+        }
+        _wasConnected = true;
+      case 'new_entry':
+        _controller.add(JournalRealtimeEvent(
+            type: 'new_entry', entryId: message['entry_id'] as int));
+    }
+  }
+
+  Future<void> _onClosed(int? code) async {
+    if (_disposed || code == _noCouple) return;
+    if (code == _tokenRefused) {
+      try {
+        await renewToken();
+      } catch (_) {
+        // The next attempt tries again.
+      }
+    }
+    _scheduleReconnect();
   }
 
   void _scheduleReconnect() {
-    final delay = Duration(
-      seconds: (1 << _reconnectAttempts).clamp(1, _maxReconnectDelay),
-    );
-    _reconnectAttempts++;
+    if (_disposed) return;
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(delay, connect);
+    _reconnectTimer = Timer(firstDelay * pow(2, min(_failures, 5)), connect);
+    _failures++;
   }
 
   void dispose() {
+    _disposed = true;
     _reconnectTimer?.cancel();
     _channel?.sink.close();
     _controller.close();
   }
 }
 
-final journalRealtimeProvider = StreamProvider<JournalRealtimeEvent>((ref) async* {
-  final prefs = await SharedPreferences.getInstance();
-  final token = prefs.getString('access_token');
-  if (token == null) return;
+final journalRealtimeProvider = StreamProvider<JournalRealtimeEvent>((ref) {
+  final userId = ref.watch(authStateProvider.select((auth) => auth.userId));
+  if (userId == null) return const Stream.empty();
 
-  final service = JournalRealtimeService(token: token);
-  service.connect();
-
+  final service = JournalRealtimeService(
+    baseUrl: AppConfig.apiBaseUrl,
+    readToken: () async =>
+        (await SharedPreferences.getInstance()).getString('access_token'),
+    // Any request renews an expired token.
+    renewToken: () => ref.read(apiClientProvider).get('/couples/me'),
+  );
   ref.onDispose(service.dispose);
-
-  yield* service.events;
+  service.connect();
+  return service.events;
 });

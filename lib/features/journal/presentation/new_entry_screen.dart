@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:ourhub/core/network/error_message.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
@@ -268,7 +269,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Image upload failed: $e')),
+              SnackBar(content: Text('Could not upload the photos. ${errorMessage(e)}')),
             );
           }
           return;
@@ -282,7 +283,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
         } catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Voice note upload failed: $e')),
+              SnackBar(content: Text('Could not upload the voice note. ${errorMessage(e)}')),
             );
           }
           return;
@@ -303,7 +304,7 @@ class _NewEntryScreenState extends ConsumerState<NewEntryScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to post: $e')),
+          SnackBar(content: Text(errorMessage(e))),
         );
       }
     } finally {

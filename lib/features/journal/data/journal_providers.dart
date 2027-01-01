@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/journal_entry.dart';
@@ -17,24 +18,14 @@ final journalFeedProvider =
     StateNotifierProvider<JournalFeedNotifier, AsyncValue<List<JournalEntry>>>(
   (ref) {
     final notifier = JournalFeedNotifier(ref);
-    ref.listen<JournalFilter>(journalFilterProvider, (prev, next) {
-      if (prev != next) {
-        notifier.applyFilter(next);
-      }
-    });
+    ref.listen(journalFilterProvider, (_, _) => notifier.loadFirstPage());
     ref.listen<AsyncValue<JournalRealtimeEvent>>(journalRealtimeProvider,
         (prev, next) {
-      next.whenData((event) async {
-        if (event.type == 'new_entry') {
-          try {
-            final repo = ref.read(journalRepositoryProvider);
-            final entry = await repo.getEntry(event.entryId);
-            notifier.prependEntry(entry);
-          } catch (_) {
-            // Entry fetch failed; will be included in next refresh
-          }
-        }
-      });
+      next.whenData((event) => switch (event.type) {
+            'new_entry' => notifier.addLive(event.entryId!),
+            'reconnected' => notifier.catchUp(),
+            _ => null,
+          });
     });
     return notifier;
   },
@@ -46,76 +37,120 @@ class JournalFeedNotifier extends StateNotifier<AsyncValue<List<JournalEntry>>> 
     loadFirstPage();
   }
 
+  static const _perPage = 20;
+
   final Ref _ref;
-  int _currentPage = 1;
   bool _hasMore = true;
   bool _isLoadingMore = false;
+
+  /// Counts the times the feed was replaced, so that an answer to an earlier
+  /// request is not mixed into a newer feed.
+  int _generation = 0;
 
   JournalRepository get _repo => _ref.read(journalRepositoryProvider);
   JournalFilter get _filter => _ref.read(journalFilterProvider);
 
+  Future<JournalListResponse> _fetch(int page) => _repo.listEntries(
+      page: page, perPage: _perPage, from: _filter.from, to: _filter.to);
+
   Future<void> loadFirstPage() async {
-    _currentPage = 1;
-    _hasMore = true;
     state = const AsyncValue.loading();
     try {
-      final result = await _repo.listEntries(
-        page: 1,
-        from: _filter.from,
-        to: _filter.to,
-      );
-      _hasMore = result.hasMore;
-      state = AsyncValue.data(result.entries);
+      await refresh();
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (mounted) state = AsyncValue.error(e, st);
     }
   }
 
+  /// Loads the newest entries again, keeping the current ones on screen until
+  /// then. Throws when that fails.
+  Future<void> refresh() async {
+    final generation = ++_generation;
+    final JournalListResponse result;
+    try {
+      result = await _fetch(1);
+    } catch (_) {
+      if (generation != _generation) return;
+      rethrow;
+    }
+    if (generation == _generation) _replaceWith(result);
+  }
+
+  /// Adds the next page of older entries. A failure is not reported: the
+  /// screen asks again on the next scroll.
   Future<void> loadMore() async {
-    if (_isLoadingMore || !_hasMore) return;
+    final loaded = state.valueOrNull;
+    if (_isLoadingMore || !_hasMore || loaded == null) return;
+    final generation = _generation;
     _isLoadingMore = true;
     try {
-      final nextPage = _currentPage + 1;
-      final result = await _repo.listEntries(
-        page: nextPage,
-        from: _filter.from,
-        to: _filter.to,
-      );
-      _currentPage = nextPage;
+      // Counted from what is shown, because entries added or deleted since the
+      // last page have moved the later ones.
+      final result = await _fetch(loaded.length ~/ _perPage + 1);
+      if (generation != _generation || !mounted) return;
       _hasMore = result.hasMore;
-      state = state.whenData((entries) => [...entries, ...result.entries]);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      state = state.whenData(
+          (entries) => [...entries, ..._missingFrom(entries, result.entries)]);
+    } catch (e) {
+      debugPrint('Could not load older entries: $e');
     } finally {
       _isLoadingMore = false;
     }
   }
 
-  void prependEntry(JournalEntry entry) {
-    // Your own new entry arrives twice: from posting it and from the live update.
-    state = state.whenData((entries) => entries.any((e) => e.id == entry.id)
-        ? entries
-        : [entry, ...entries]);
-  }
-
-  Future<void> refresh() async {
-    await loadFirstPage();
-  }
-
-  Future<void> applyFilter(JournalFilter filter) async {
-    _currentPage = 1;
-    _hasMore = true;
-    state = const AsyncValue.loading();
+  /// Adds what was posted while the live connection was down.
+  Future<void> catchUp() async {
+    final generation = _generation;
     try {
-      final result = await _repo.listEntries(
-        page: 1,
-        from: filter.from,
-        to: filter.to,
-      );
-      _hasMore = result.hasMore;
-      state = AsyncValue.data(result.entries);
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      final result = await _fetch(1);
+      if (generation != _generation || !mounted) return;
+      final entries = state.valueOrNull ?? const [];
+      final missing = _missingFrom(entries, result.entries);
+      if (missing.length < result.entries.length) {
+        state = AsyncValue.data([...missing, ...entries]);
+      } else {
+        // Nothing in common, so there may be more in between.
+        _generation++;
+        _replaceWith(result);
+      }
+      _ref.invalidate(journalStreakProvider);
+    } catch (e) {
+      debugPrint('Could not catch up with the journal: $e');
     }
+  }
+
+  Future<void> addLive(int entryId) async {
+    try {
+      final entry = await _repo.getEntry(entryId);
+      if (mounted) prependEntry(entry);
+    } catch (e) {
+      debugPrint('Could not load a new entry: $e');
+    }
+  }
+
+  void prependEntry(JournalEntry entry) {
+    _ref.invalidate(journalStreakProvider);
+    if (!_filter.includes(entry.createdAt)) return;
+    // Your own new entry arrives twice: from posting it and from the live update.
+    state = state
+        .whenData((entries) => [..._missingFrom(entries, [entry]), ...entries]);
+  }
+
+  void removeEntry(int entryId) {
+    _ref.invalidate(journalStreakProvider);
+    state = state.whenData(
+        (entries) => entries.where((e) => e.id != entryId).toList());
+  }
+
+  void _replaceWith(JournalListResponse result) {
+    if (!mounted) return;
+    _hasMore = result.hasMore;
+    state = AsyncValue.data(result.entries);
+  }
+
+  static List<JournalEntry> _missingFrom(
+      List<JournalEntry> entries, List<JournalEntry> candidates) {
+    final known = {for (final e in entries) e.id};
+    return candidates.where((e) => !known.contains(e.id)).toList();
   }
 }

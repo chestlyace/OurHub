@@ -40,77 +40,32 @@ class _FilterJournalSheetState extends ConsumerState<FilterJournalSheet> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
     final current = ref.read(journalFilterProvider);
-    if (current.from != null && current.to != null) {
-      final from = current.from!;
-      final to = current.to!;
-      final sameDay = from.year == to.year &&
-          from.month == to.month &&
-          from.day == to.day;
-      if (sameDay) {
-        _selectedDay = DateTime(from.year, from.month, from.day);
-        _selectedSegment = 0;
-      } else if (from.day == 1 &&
-          to.day == DateTime(to.year, to.month + 1, 0).day) {
-        _selectedMonth = from.month - 1;
-        _selectedSegment = 2;
-      } else {
-        final fromHour = from.hour;
-        final toHour = to.hour;
-        if (fromHour == 6 && toHour == 12) {
-          _selectedTimeSlot = 0;
-        } else if (fromHour == 12 && toHour == 18) {
-          _selectedTimeSlot = 1;
-        } else if (fromHour == 18 && toHour == 23) {
-          _selectedTimeSlot = 2;
-        }
-        _selectedSegment = 1;
-      }
+    if (current == const JournalFilter()) return;
+    _selectedTimeSlot = [0, 1, 2].indexWhere(
+        (slot) => JournalFilter.timeOfDay(slot, now) == current);
+    _selectedMonth = List.generate(12, (i) => i)
+        .indexWhere((i) => JournalFilter.month(i + 1, now) == current);
+    if (_selectedTimeSlot >= 0) {
+      _selectedSegment = 1;
+    } else if (_selectedMonth >= 0) {
+      _selectedSegment = 2;
+    } else {
+      _selectedDay = current.from;
     }
   }
 
   void _applyFilter() {
     final now = DateTime.now();
-    DateTime? from;
-    DateTime? to;
-
-    switch (_selectedSegment) {
-      case 0:
-        if (_selectedDay != null) {
-          from = DateTime(_selectedDay!.year, _selectedDay!.month, _selectedDay!.day);
-          to = from.add(const Duration(days: 1));
-        }
-        break;
-      case 1:
-        if (_selectedTimeSlot >= 0) {
-          final today = DateTime(now.year, now.month, now.day);
-          switch (_selectedTimeSlot) {
-            case 0:
-              from = today.add(const Duration(hours: 6));
-              to = today.add(const Duration(hours: 12));
-              break;
-            case 1:
-              from = today.add(const Duration(hours: 12));
-              to = today.add(const Duration(hours: 18));
-              break;
-            case 2:
-              from = today.add(const Duration(hours: 18));
-              to = DateTime(now.year, now.month, now.day + 1, 23);
-              break;
-          }
-        }
-        break;
-      case 2:
-        if (_selectedMonth >= 0) {
-          final year = now.year;
-          final month = _selectedMonth + 1;
-          from = DateTime(year, month, 1);
-          to = DateTime(year, month + 1, 1);
-        }
-        break;
-    }
-
-    ref.read(journalFilterProvider.notifier).state = JournalFilter(from: from, to: to);
+    ref.read(journalFilterProvider.notifier).state = switch (_selectedSegment) {
+      0 when _selectedDay != null => JournalFilter.day(_selectedDay!),
+      1 when _selectedTimeSlot >= 0 =>
+        JournalFilter.timeOfDay(_selectedTimeSlot, now),
+      2 when _selectedMonth >= 0 =>
+        JournalFilter.month(_selectedMonth + 1, now),
+      _ => const JournalFilter(),
+    };
     Navigator.of(context).pop();
   }
 
