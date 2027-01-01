@@ -9,6 +9,7 @@ from calendars.router import calendar_router
 from couples.router import couples_router
 from goals.router import goals_router
 from journal.live import run_listener, ws_journal
+from journal.media import run_purge
 from journal.router import journal_router
 from prayer.router import prayer_router
 from push.reminders import run_reminders
@@ -26,6 +27,8 @@ async def lifespan(app: FastAPI):
     tasks = [asyncio.create_task(run_listener(settings.database_url))]
     if settings.push_enabled:
         tasks.append(asyncio.create_task(run_reminders(pool)))
+    if settings.media_enabled:
+        tasks.append(asyncio.create_task(run_purge(pool)))
     yield
     for task in tasks:
         task.cancel()

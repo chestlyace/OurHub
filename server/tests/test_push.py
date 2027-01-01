@@ -1,10 +1,15 @@
+import asyncio
+import json
+import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from pywebpush import WebPushException
 
 from config import settings
-from push import reminders
+from journal import live
+from push import messages, reminders, send
 
 ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc"
 
@@ -60,7 +65,7 @@ async def _due(db, at, minutes=1):
 def sent(monkeypatch):
     """Records pushes instead of contacting a push service."""
     calls = []
-    monkeypatch.setattr(reminders, "webpush", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(send, "webpush", lambda **kwargs: calls.append(kwargs))
     return calls
 
 
@@ -299,7 +304,7 @@ async def test_expired_subscriptions_are_removed(client, db, monkeypatch, sent, 
     def fail(**_):
         raise WebPushException("failed", response=Response())
 
-    monkeypatch.setattr(reminders, "webpush", fail)
+    monkeypatch.setattr(send, "webpush", fail)
     alice, _ = await _couple(client)
     await _subscribe(client, alice)
     await _schedule(client, alice)
@@ -313,10 +318,118 @@ async def test_one_failure_does_not_stop_the_others(client, monkeypatch, sent):
             raise ConnectionError("unreachable")
         sent.append(kwargs)
 
-    monkeypatch.setattr(reminders, "webpush", flaky)
+    monkeypatch.setattr(send, "webpush", flaky)
     alice, bob = await _couple(client)
     await _subscribe(client, alice)
     await _subscribe(client, bob, endpoint=ENDPOINT + "2")
     await _schedule(client, alice)
     await _send(_utc(2027, 1, 4, 8, 0))
     assert [s["subscription_info"]["endpoint"] for s in sent] == [ENDPOINT + "2"]
+
+
+# ---- Messages ----
+@pytest.fixture
+def push_on(monkeypatch):
+    monkeypatch.setattr(settings, "vapid_private_key", "key")
+    monkeypatch.setattr(settings, "vapid_subject", "https://example.com")
+
+
+async def _write(client, headers, text):
+    await client.post("/journal/entries", json={"text": text}, headers=headers)
+
+
+async def _payloads(sent):
+    return [json.loads(s["data"]) for s in sent]
+
+
+async def test_message_reaches_only_the_partner_and_hides_its_text(client, sent, push_on):
+    alice, bob = await _couple(client)
+    await _subscribe(client, alice)
+    await _subscribe(client, bob, endpoint=ENDPOINT + "2")
+    await _write(client, alice, "A secret")
+    assert [s["subscription_info"]["endpoint"] for s in sent] == [ENDPOINT + "2"]
+    assert await _payloads(sent) == [{"title": "Twofold", "body": "New message", "tag": "chat"}]
+
+
+async def test_messages_in_a_row_are_counted_in_one_notification(client, sent, push_on):
+    alice, bob = await _couple(client)
+    await _subscribe(client, bob)
+    for text in ("One", "Two", "Three"):
+        await _write(client, alice, text)
+    assert [p["body"] for p in await _payloads(sent)] == [
+        "New message", "2 new messages", "3 new messages"
+    ]
+    assert {p["tag"] for p in await _payloads(sent)} == {"chat"}
+
+
+async def test_text_is_shown_when_that_browser_allows_it(client, sent, push_on):
+    alice, bob = await _couple(client)
+    await client.post(
+        "/push/subscriptions",
+        json={"endpoint": ENDPOINT, "p256dh": "k", "auth": "s", "timezone": "UTC", "show_text": True},
+        headers=bob,
+    )
+    await _write(client, alice, "Dinner?")
+    assert await _payloads(sent) == [{"title": "Alice", "body": "Dinner?", "tag": "chat"}]
+
+
+async def test_no_message_push_while_the_app_is_open_or_for_a_retry(client, db, sent, push_on):
+    alice, bob = await _couple(client)
+    await _subscribe(client, bob)
+    retry = {"text": "Hi", "client_id": "7b0cf6e2-5d0c-4e0a-9a53-0d6f0a3f1a11"}
+    for _ in range(2):
+        await client.post("/journal/entries", json=retry, headers=alice)
+    assert len(sent) == 1
+
+    row = await db.fetchrow("SELECT couple_id, MAX(user_id) AS bob FROM couple_members GROUP BY 1")
+    connection = live.Connection(None, row["bob"], active=True)
+    live.connections[row["couple_id"]].add(connection)
+    try:
+        await _write(client, alice, "You are looking")
+    finally:
+        live.connections.clear()
+    assert len(sent) == 1
+
+
+async def test_many_messages_at_once_do_not_block_the_server(client, db, push_on, monkeypatch):
+    alice, bob = await _couple(client)
+    await _subscribe(client, bob)
+    gone = WebPushException("gone", response=SimpleNamespace(status_code=410))
+
+    def fail(**_):
+        time.sleep(0.05)
+        raise gone
+
+    monkeypatch.setattr(send, "webpush", fail)
+    sent = await asyncio.wait_for(
+        asyncio.gather(*(
+            client.post("/journal/entries", json={"text": str(n)}, headers=alice)
+            for n in range(30)
+        )),
+        20,
+    )
+    assert {r.status_code for r in sent} == {201}
+
+
+async def test_message_is_pushed_if_the_open_app_turns_out_to_be_cut_off(
+    client, db, sent, push_on, monkeypatch
+):
+    monkeypatch.setattr(messages, "_RECHECK_AFTER", 0.1)
+    alice, bob = await _couple(client)
+    await _subscribe(client, bob)
+    row = await db.fetchrow("SELECT couple_id, MAX(user_id) AS bob FROM couple_members GROUP BY 1")
+    connection = live.Connection(None, row["bob"], active=True)
+    live.connections[row["couple_id"]].add(connection)
+    entry = (await client.post("/journal/entries", json={"text": "1"}, headers=alice)).json()
+    await asyncio.sleep(0.3)
+    assert sent == []  # Still open.
+    await client.post("/journal/entries", json={"text": "2"}, headers=alice)
+    live._forget(row["couple_id"], connection)
+    await asyncio.sleep(0.3)
+    assert len(sent) == 1
+    live.connections[row["couple_id"]].add(connection)
+    entry = (await client.post("/journal/entries", json={"text": "3"}, headers=alice)).json()
+    await client.put("/journal/receipts", json={"read_id": entry["id"]}, headers=bob)
+    live._forget(row["couple_id"], connection)
+    await asyncio.sleep(0.3)
+    assert len(sent) == 1  # It was read.

@@ -49,9 +49,9 @@ dependencies:
 
   crypto: ^3.0.3
   web_socket_channel: ^3.0.3
+  web: ^1.1.1
 
   image_picker: ^1.1.2
-  cloudinary_public: ^0.23.1
 
   record: ^5.1.0
   just_audio: ^0.9.42
@@ -61,6 +61,7 @@ dependencies:
   google_sign_in: ^6.2.1
   googleapis: ^14.0.0
   extension_google_sign_in_as_googleapis_auth: ^2.0.13
+  flutter_foreground_task: ^11.0.3
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +70,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
   drift_dev: ^2.26.0
+  sqlite3: ^2.9.4
   build_runner: ^2.4.15
 
 dependency_overrides:

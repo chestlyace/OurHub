@@ -6,7 +6,7 @@ import 'package:ourhub/shared/widgets/neu_well.dart';
 typedef LoadStreakCalendar = Future<StreakCalendar> Function(
     {int? month, int? year});
 
-class StreakCalendarSheet extends StatefulWidget {
+class StreakCalendarSheet extends StatelessWidget {
   const StreakCalendarSheet({super.key, required this.load});
 
   final LoadStreakCalendar load;
@@ -21,30 +21,7 @@ class StreakCalendarSheet extends StatefulWidget {
   }
 
   @override
-  State<StreakCalendarSheet> createState() => _StreakCalendarSheetState();
-}
-
-class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
-  DateTime _currentMonth = DateTime.now();
-  late Future<StreakCalendar> _calendar = _load();
-
-  Future<StreakCalendar> _load() =>
-      widget.load(month: _currentMonth.month, year: _currentMonth.year);
-
-  void _changeMonth(int by) {
-    setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + by);
-      _calendar = _load();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final monthNames = [
-      '', 'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-
     return DraggableScrollableSheet(
       initialChildSize: 0.85,
       minChildSize: 0.5,
@@ -79,46 +56,84 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
               child: ListView(
                 controller: scrollController,
                 padding: const EdgeInsets.all(20),
-                children: [
-                  _buildMonthNav(monthNames),
-                  const SizedBox(height: 16),
-                  FutureBuilder(
-                    future: _calendar,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(
-                          child: CircularProgressIndicator(
-                              color: NeuColors.primary),
-                        );
-                      }
-                      final calendar = snapshot.data;
-                      if (calendar == null) {
-                        return Center(
-                          child: TextButton(
-                            onPressed: () => _changeMonth(0),
-                            child: const Text(
-                                'Could not load this month. Try again'),
-                          ),
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildStats(calendar),
-                          const SizedBox(height: 20),
-                          _buildCalendarGrid(calendar),
-                          const SizedBox(height: 20),
-                          _buildPartnerLegend(calendar),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                children: [StreakCalendarView(load: load)],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One month of a streak, with buttons to the other months.
+class StreakCalendarView extends StatefulWidget {
+  const StreakCalendarView({super.key, required this.load});
+
+  final LoadStreakCalendar load;
+
+  @override
+  State<StreakCalendarView> createState() => _StreakCalendarViewState();
+}
+
+class _StreakCalendarViewState extends State<StreakCalendarView> {
+  DateTime _currentMonth = DateTime.now();
+  late Future<StreakCalendar> _calendar = _load();
+
+  Future<StreakCalendar> _load() =>
+      widget.load(month: _currentMonth.month, year: _currentMonth.year);
+
+  void _changeMonth(int by) {
+    setState(() {
+      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + by);
+      _calendar = _load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final monthNames = [
+      '', 'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildMonthNav(monthNames),
+        const SizedBox(height: 16),
+        FutureBuilder(
+          future: _calendar,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(
+                child: CircularProgressIndicator(
+                    color: NeuColors.primary),
+              );
+            }
+            final calendar = snapshot.data;
+            if (calendar == null) {
+              return Center(
+                child: TextButton(
+                  onPressed: () => _changeMonth(0),
+                  child: const Text(
+                      'Could not load this month. Try again'),
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildStats(calendar),
+                const SizedBox(height: 20),
+                _buildCalendarGrid(calendar),
+                const SizedBox(height: 20),
+                _buildPartnerLegend(calendar),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -131,10 +146,15 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
           icon: const Icon(Icons.chevron_left_rounded, size: 28),
           color: NeuColors.onSurface,
         ),
-        Text(
-          '${monthNames[_currentMonth.month]} ${_currentMonth.year}',
-          style: AppTextStyles.headlineSm.copyWith(
-            color: NeuColors.onSurface,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${monthNames[_currentMonth.month]} ${_currentMonth.year}',
+              style: AppTextStyles.headlineSm.copyWith(
+                color: NeuColors.onSurface,
+              ),
+            ),
           ),
         ),
         IconButton(
@@ -342,13 +362,14 @@ class _StreakCalendarSheetState extends State<StreakCalendarSheet> {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
             children: [
               _legendDot(NeuColors.primary, 'Both posted'),
-              const SizedBox(width: 16),
               _legendDot(Colors.orange, 'One posted'),
-              const SizedBox(width: 16),
-              _legendDot(NeuColors.onSurfaceVariant.withValues(alpha: 0.3), 'Missed'),
+              _legendDot(
+                  NeuColors.onSurfaceVariant.withValues(alpha: 0.3), 'Missed'),
             ],
           ),
           const SizedBox(height: 12),

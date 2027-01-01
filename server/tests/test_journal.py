@@ -71,50 +71,9 @@ async def test_list_entries(client):
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["total"] == 2
     assert len(data["entries"]) == 2
-    assert data["page"] == 1
     assert data["has_more"] is False
     assert data["entries"][0]["text"] == "Entry 2"
-
-
-async def test_list_entries_pagination(client):
-    token = await _register_and_get_token(client, "page@c.com")
-    await _create_couple(client, token)
-
-    for i in range(5):
-        await client.post(
-            "/journal/entries",
-            json={"text": f"Entry {i}"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
-
-    resp = await client.get(
-        "/journal/entries?per_page=2&page=1",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    data = resp.json()
-    assert len(data["entries"]) == 2
-    assert data["total"] == 5
-    assert data["has_more"] is True
-
-
-async def test_list_entries_date_filters(client):
-    token = await _register_and_get_token(client, "dates@c.com")
-    await _create_couple(client, token)
-
-    await client.post(
-        "/journal/entries",
-        json={"text": "Old entry"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    resp = await client.get(
-        "/journal/entries?from=2099-01-01T00:00:00Z",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    data = resp.json()
-    assert data["total"] == 0
 
 
 async def test_get_entry(client):
@@ -220,22 +179,23 @@ async def test_journal_requires_auth(client):
 
 async def test_create_entry_with_media(client):
     token = await _register_and_get_token(client, "media@c.com")
-    await _create_couple(client, token)
+    couple = await _create_couple(client, token)
+    voice, *images = [f"twofold/{couple['id']}/{n * 32}" for n in "abc"]
 
     resp = await client.post(
         "/journal/entries",
         json={
             "text": "Photo entry",
             "mood": "excited",
-            "voice_url": "https://example.com/voice.mp3",
-            "image_urls": ["https://example.com/img1.jpg", "https://example.com/img2.jpg"],
+            "voice_url": voice,
+            "image_urls": images,
         },
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 201
     data = resp.json()
-    assert data["voice_url"] == "https://example.com/voice.mp3"
-    assert len(data["image_urls"]) == 2
+    assert data["voice_url"] == voice
+    assert data["image_urls"] == images
 
 
 async def test_partner_can_read_entries(client):
@@ -256,7 +216,6 @@ async def test_partner_can_read_entries(client):
         headers={"Authorization": f"Bearer {token2}"},
     )
     assert resp.status_code == 200
-    assert resp.json()["total"] == 1
     assert resp.json()["entries"][0]["text"] == "Shared journal"
 
 
@@ -304,26 +263,11 @@ async def test_streak_both_partners_post_today(client):
     assert data["longest_streak"] >= 1
 
 
-async def test_media_sign(client):
-    token = await _register_and_get_token(client, "media_sign@c.com")
-    await _create_couple(client, token)
-
-    resp = await client.post(
-        "/journal/media/sign",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "cloud_name" in data
-    assert "upload_preset" in data
-    assert isinstance(data["cloud_name"], str)
-    assert isinstance(data["upload_preset"], str)
-
-
 async def test_media_sign_requires_couple(client):
     token = await _register_and_get_token(client, "signlonely@c.com")
     resp = await client.post(
         "/journal/media/sign",
+        json={"kind": "image"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 404
@@ -381,14 +325,7 @@ async def test_entries_of_a_partner_who_left_keep_their_name(client):
 
     listed = (await client.get("/journal/entries", headers=_auth(alice))).json()
     single = (await client.get(f"/journal/entries/{entry['id']}", headers=_auth(alice))).json()
-    assert listed["total"] == len(listed["entries"]) == 1
+    assert len(listed["entries"]) == 1
     for shown in (listed["entries"][0], single):
         assert shown["author_name"] == "Bobby"
         assert shown["author_favorite_color"] == "#112233"
-
-
-async def test_bad_date_filter_is_rejected(client):
-    token = await _register_and_get_token(client, "badfilter@c.com")
-    await _create_couple(client, token)
-    resp = await client.get("/journal/entries", params={"from": "nope"}, headers=_auth(token))
-    assert resp.status_code == 422

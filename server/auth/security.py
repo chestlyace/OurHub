@@ -38,8 +38,8 @@ def create_refresh_token(user_id: int) -> str:
     return _create_token(user_id, "refresh", timedelta(days=settings.refresh_token_expire_days))
 
 
-def decode_token(token: str, expected_type: str) -> int:
-    """The token's user ID. Raises jwt.InvalidTokenError unless it is valid and of that type."""
+def decode_claims(token: str, expected_type: str) -> dict:
+    """Raises jwt.InvalidTokenError unless the token is valid and of that type."""
     claims = jwt.decode(
         token,
         settings.jwt_secret,
@@ -48,7 +48,12 @@ def decode_token(token: str, expected_type: str) -> int:
     )
     if claims.get("type") != expected_type:
         raise jwt.InvalidTokenError("Wrong token type")
-    return int(claims["sub"])
+    return claims
+
+
+def decode_token(token: str, expected_type: str) -> int:
+    """The user ID of a valid token."""
+    return int(decode_claims(token, expected_type)["sub"])
 
 
 async def get_current_user(authorization: str | None = Header(None)) -> int:

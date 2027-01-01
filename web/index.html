@@ -25,7 +25,14 @@
 <body>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+      window.addEventListener('load', async () => {
+        navigator.serviceWorker.register('sw.js');
+        // What loaded before the worker was there, so the app opens offline.
+        const { active } = await navigator.serviceWorker.ready;
+        setTimeout(() => active.postMessage({
+          keep: performance.getEntriesByType('resource').map((entry) => entry.name),
+        }), 5000);
+      });
     }
   </script>
   <script src="push.js"></script>

@@ -40,23 +40,6 @@ CREATE TABLE IF NOT EXISTS journal_entries (
 CREATE INDEX IF NOT EXISTS idx_journal_entries_couple_created
     ON journal_entries(couple_id, created_at DESC);
 
-CREATE OR REPLACE FUNCTION notify_journal_entry() RETURNS trigger AS $$
-BEGIN
-    PERFORM pg_notify('journal_entry', json_build_object(
-        'couple_id', NEW.couple_id,
-        'author_id', NEW.author_id,
-        'id', NEW.id,
-        'created_at', NEW.created_at
-    )::text);
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS journal_entry_notify ON journal_entries;
-CREATE TRIGGER journal_entry_notify
-    AFTER INSERT ON journal_entries
-    FOR EACH ROW EXECUTE FUNCTION notify_journal_entry();
-
 CREATE TABLE IF NOT EXISTS goals (
     id               BIGSERIAL PRIMARY KEY,
     couple_id        BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
@@ -239,6 +222,85 @@ ALTER TABLE journal_entries
     ADD COLUMN IF NOT EXISTS author_favorite_color TEXT;
 """
 
+# -- journal_entries: the chat. Every change takes the couple's next number (rev), so a
+# device that was away can ask for what came after the last number it has. Raising the
+# counter locks the couple's row until commit, so numbers never appear out of order.
+_MIGRATE_JOURNAL_CHAT = """
+ALTER TABLE couples ADD COLUMN IF NOT EXISTS journal_rev BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS show_text BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE journal_entries
+    ADD COLUMN IF NOT EXISTS client_id UUID,
+    ADD COLUMN IF NOT EXISTS rev BIGINT,
+    ADD COLUMN IF NOT EXISTS reply_to_id BIGINT,
+    ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS media JSONB;
+
+CREATE TABLE IF NOT EXISTS journal_reactions (
+    entry_id BIGINT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+    user_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji    TEXT NOT NULL,
+    PRIMARY KEY (entry_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS journal_reads (
+    couple_id    BIGINT NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    delivered_id BIGINT NOT NULL DEFAULT 0,
+    read_id      BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (couple_id, user_id)
+);
+
+-- Entries from before the chat count as read, and are numbered in order.
+INSERT INTO journal_reads (couple_id, user_id, delivered_id, read_id)
+    SELECT m.couple_id, m.user_id, MAX(e.id), MAX(e.id)
+    FROM couple_members m JOIN journal_entries e USING (couple_id)
+    WHERE e.rev IS NULL GROUP BY m.couple_id, m.user_id
+    ON CONFLICT DO NOTHING;
+UPDATE journal_entries e SET rev = numbered.rev
+    FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY couple_id ORDER BY id) AS rev
+          FROM journal_entries WHERE rev IS NULL) numbered
+    WHERE e.id = numbered.id;
+UPDATE couples c SET journal_rev = latest.rev
+    FROM (SELECT couple_id, MAX(rev) AS rev FROM journal_entries GROUP BY couple_id) latest
+    WHERE c.id = latest.couple_id AND c.journal_rev < latest.rev;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_journal_entries_client
+    ON journal_entries(couple_id, author_id, client_id);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_couple_rev ON journal_entries(couple_id, rev);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_couple_id ON journal_entries(couple_id, id DESC);
+
+-- Updates are numbered only when they name rev: "SET rev = rev, ...".
+CREATE OR REPLACE FUNCTION number_journal_change() RETURNS trigger AS $$
+BEGIN
+    UPDATE couples SET journal_rev = journal_rev + 1
+        WHERE id = NEW.couple_id RETURNING journal_rev INTO NEW.rev;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS journal_entry_number ON journal_entries;
+CREATE TRIGGER journal_entry_number
+    BEFORE INSERT OR UPDATE OF rev ON journal_entries
+    FOR EACH ROW EXECUTE FUNCTION number_journal_change();
+
+CREATE OR REPLACE FUNCTION notify_journal_entry() RETURNS trigger AS $$
+BEGIN
+    PERFORM pg_notify('journal_entry', json_build_object(
+        'couple_id', NEW.couple_id,
+        'id', NEW.id
+    )::text);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS journal_entry_notify ON journal_entries;
+CREATE TRIGGER journal_entry_notify
+    AFTER INSERT OR UPDATE OF rev ON journal_entries
+    FOR EACH ROW EXECUTE FUNCTION notify_journal_entry();
+"""
+
 # -- partner slots: rows made before the second partner joined name one user twice --
 _REPAIR_PARTNER_SLOTS = """
 CREATE TEMP TABLE pairs AS
@@ -264,6 +326,7 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_MIGRATE_READING_CHAPTERS_NOTES)
         await conn.execute(_MIGRATE_COUPLES_TIMEZONE)
         await conn.execute(_MIGRATE_JOURNAL_AUTHOR)
+        await conn.execute(_MIGRATE_JOURNAL_CHAT)
         await conn.execute(_REPAIR_PARTNER_SLOTS)
 
         # Backfill prayer_points partner columns from couple_members

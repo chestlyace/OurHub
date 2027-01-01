@@ -21,6 +21,15 @@
 
   const current = async () => (await manager()).getSubscription();
 
+  // Whoever looks at the app needs no notification about its messages.
+  const clearChat = async () => {
+    if (!supported || document.visibilityState !== 'visible') return;
+    const registration = await navigator.serviceWorker.ready;
+    (await registration.getNotifications({ tag: 'chat' })).forEach((n) => n.close());
+  };
+  document.addEventListener('visibilitychange', clearChat);
+  clearChat();
+
   window.twofoldPush = {
     supported,
     get blocked() {
@@ -29,6 +38,11 @@
     current: async () => describe(await current()),
     unsubscribe: async () => {
       await (await current())?.unsubscribe();
+    },
+    onChatTap: (open) => {
+      navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+        if (data.opened === 'chat') open();
+      });
     },
     subscribe: async (publicKey) => {
       // First, while the browser still counts this as a response to the tap.

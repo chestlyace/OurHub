@@ -36,8 +36,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
   }
 
+  /// Notices when someone signed out or in elsewhere, such as in another tab.
+  Future<void> recheck() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (!state.isAuthenticated || prefs.getInt('user_id') == state.userId) {
+      return;
+    }
+    // First signs out, so nothing of the last person stays open.
+    state = const AuthState(isAuthenticated: false, isLoading: false);
+    await refresh();
+  }
+
   Future<void> refresh() async {
-    state = AuthState.loading();
+    // Keeps the user, whose data is still shown, until the answer is known.
+    state = AuthState(
+        isAuthenticated: false, isLoading: true, userId: state.userId);
     await _load();
   }
 }

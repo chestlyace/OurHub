@@ -16,17 +16,20 @@ import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/auth/presentation/login_screen.dart';
 import 'package:ourhub/features/couples/presentation/pin_lock_screen.dart';
 import 'package:ourhub/features/goals/presentation/goal_details_screen.dart';
-import 'package:ourhub/features/journal/data/journal_realtime_service.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
+
+import '../support/chat_overrides.dart';
 
 /// Checks the PIN 1234 unless [pinStatus] is set, and knows nothing else.
 class _Server implements HttpClientAdapter {
   int? pinStatus;
+  final paths = <String>[];
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.path);
     if (options.path != '/couples/me/pin/verify') {
       return ResponseBody.fromString('{"detail":"not found"}', 404);
     }
@@ -61,6 +64,7 @@ void main() {
     required bool signedIn,
     Object? sessionError,
     AppLock? lock,
+    bool realCouple = false,
   }) async {
     SharedPreferences.setMockInitialValues(
         signedIn ? {'access_token': 'token', 'user_id': 1} : {});
@@ -71,9 +75,10 @@ void main() {
     final container = ProviderContainer(overrides: [
       apiClientProvider
           .overrideWithValue(Dio()..httpClientAdapter = server),
-      coupleWithUserProvider.overrideWith(
-          (ref) async => sessionError == null ? couple : throw sessionError),
-      journalRealtimeProvider.overrideWith((ref) => const Stream.empty()),
+      if (!realCouple)
+        coupleWithUserProvider.overrideWith(
+            (ref) async => sessionError == null ? couple : throw sessionError),
+      ...chatOverrides(),
       if (lock != null) appLockProvider.overrideWithValue(lock),
     ]);
     addTearDown(container.dispose);
@@ -92,7 +97,7 @@ void main() {
       await tester.tap(find.text(digit));
       await tester.pump();
     }
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 400));
     }
   }
@@ -103,6 +108,13 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
     });
   }
+
+  testWidgets('signed out: nothing is requested without a session',
+      (tester) async {
+    await openAt(tester, '/', signedIn: false, realCouple: true);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(server.paths, isEmpty);
+  });
 
   testWidgets('signed in: opening /home directly asks for the PIN',
       (tester) async {
@@ -146,6 +158,13 @@ void main() {
     }
     expect(find.byType(PinLockScreen), findsOneWidget);
     expect(find.byType(HomeShell), findsNothing);
+  });
+
+  testWidgets('asking for the couple again keeps the keypad', (tester) async {
+    final container = await openAt(tester, '/', signedIn: true);
+    container.invalidate(coupleWithUserProvider);
+    await tester.pump();
+    expect(find.text('5'), findsOneWidget);
   });
 
   testWidgets('the PIN opens home', (tester) async {

@@ -113,7 +113,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Widget build(BuildContext context) {
     final coupleAsync = ref.watch(coupleWithUserProvider);
 
-    if (coupleAsync.isLoading) {
+    if (coupleAsync.isLoading && coupleAsync.valueOrNull == null) {
       return const Scaffold(
         backgroundColor: NeuColors.background,
         body: Center(child: CircularProgressIndicator()),

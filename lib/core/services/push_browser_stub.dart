@@ -20,4 +20,7 @@ class _NoBrowser implements PushBrowser {
 
   @override
   Future<void> unsubscribe() async {}
+
+  @override
+  void onChatTap(void Function() open) {}
 }
