@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/features/calendar/domain/calendar_event.dart';
-import 'package:ourhub/features/goals/domain/goal.dart';
+import 'package:ourhub/features/notes/domain/note_page.dart'
+    show ReminderCadence;
 import 'package:ourhub/features/spiritual_life/domain/reading_plan.dart';
 import 'package:ourhub/core/services/reminder_service.dart';
 
@@ -30,7 +31,7 @@ void main() {
           DateTime(2026, 8, 24, 9));
     });
 
-    test('monthly is on the day the goal was made, not on today', () {
+    test('monthly is on the day the page was made, not on today', () {
       expect(
           next(ReminderCadence.monthly, DateTime(2026, 8, 10, 8),
               anchorDay: 15),

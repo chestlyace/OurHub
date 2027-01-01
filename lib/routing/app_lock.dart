@@ -22,7 +22,7 @@ class AppLock {
   };
 
   /// Screens that cannot be reopened from their address alone.
-  static const _notRestorable = {'/home', '/goals/edit'};
+  static const _notRestorable = {'/home'};
 
   bool _gatePassed = false;
   bool _unlocked = false;

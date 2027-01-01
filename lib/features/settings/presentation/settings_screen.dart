@@ -18,6 +18,7 @@ import '../../journal/data/chat_background.dart';
 import '../../journal/data/chat_providers.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/models.dart';
+import '../../notes/data/notes_providers.dart';
 import '../../auth/data/couple_repository.dart';
 import '../../auth/presentation/pairing_actions_card.dart';
 import 'change_pin_dialog.dart';
@@ -30,7 +31,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _goalUpdates = true;
   bool _dailyPrompts = true;
 
   @override
@@ -444,8 +444,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       1 => ' One message has not been sent yet and will be lost.',
       _ => ' $unsent messages have not been sent yet and will be lost.',
     };
-    if (!await _confirm('Log out?',
-        'You need your email and password to log in again.$lost', 'Log out')) {
+    final notes =
+        await ref.read(notesSyncProvider)?.store.unsentCount() ?? 0;
+    if (!mounted) return;
+    final lostNotes = notes == 0
+        ? ''
+        : ' Your latest changes to the notes have not been sent yet and will be lost.';
+    if (!await _confirm(
+        'Log out?',
+        'You need your email and password to log in again.$lost$lostNotes',
+        'Log out')) {
       return;
     }
     final couples = ref.read(coupleRepositoryProvider);
@@ -658,9 +666,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _setShowText(bool value) async {
+  Future<void> _setForPush(Future<void> Function() change) async {
     final push = ref.read(pushRemindersProvider.notifier);
-    await ref.read(chatNotificationsProvider.notifier).setShowText(value);
+    await change();
     // The server writes the notifications of browsers.
     if (ref.read(pushRemindersProvider) == PushStatus.on) await push.load();
   }
@@ -687,7 +695,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 PushStatus.unsupported =>
                   "This browser can't show them. On iPhone, add Twofold to your Home Screen first.",
                 PushStatus.blocked => 'Blocked. Allow them in your browser settings.',
-                _ => 'New messages, and reminders for goals, events, prayer and reading',
+                _ => 'New messages, and reminders for notes, events, prayer and reading',
               },
               push == PushStatus.on,
               push == PushStatus.off || push == PushStatus.on ? _setPushReminders : null,
@@ -713,11 +721,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'Show message text',
               'Otherwise notifications only say “New message”',
               chat.showText,
-              _setShowText,
+              (value) => _setForPush(() => chatNotifier.setShowText(value)),
             ),
             Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
           ],
-          _buildToggleItem('Goal Updates', 'When progress is made', _goalUpdates, (v) => setState(() => _goalUpdates = v)),
+          _buildToggleItem(
+            'Notes',
+            "When you're given a task or get a reply to your comment",
+            chat.notes,
+            (value) => _setForPush(() => chatNotifier.setNotes(value)),
+          ),
           Container(height: 1, color: NeuColors.surfaceVariant.withValues(alpha: 0.5)),
           _buildToggleItem('Daily Prompts', 'Morning connection questions', _dailyPrompts, (v) => setState(() => _dailyPrompts = v)),
         ],

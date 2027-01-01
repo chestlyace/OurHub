@@ -7,10 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from auth.router import auth_router
 from calendars.router import calendar_router
 from couples.router import couples_router
-from goals.router import goals_router
 from journal.live import run_listener, ws_journal
 from journal.media import run_purge
 from journal.router import journal_router
+from notes.cleanup import run_cleanup
+from notes.router import notes_router
 from prayer.router import prayer_router
 from push.reminders import run_reminders
 from push.router import push_router
@@ -24,7 +25,10 @@ from db.migrate import run_migrations
 async def lifespan(app: FastAPI):
     pool = await init_pool()
     await run_migrations(pool)
-    tasks = [asyncio.create_task(run_listener(settings.database_url))]
+    tasks = [
+        asyncio.create_task(run_listener(settings.database_url)),
+        asyncio.create_task(run_cleanup(pool)),
+    ]
     if settings.push_enabled:
         tasks.append(asyncio.create_task(run_reminders(pool)))
     if settings.media_enabled:
@@ -47,8 +51,8 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(couples_router)
 app.include_router(calendar_router)
-app.include_router(goals_router)
 app.include_router(journal_router)
+app.include_router(notes_router)
 app.include_router(prayer_router)
 app.include_router(push_router)
 app.include_router(reading_router)

@@ -49,7 +49,7 @@ class _FakeBrowser implements PushBrowser {
   Future<void> unsubscribe() async => subscription = null;
 
   @override
-  void onChatTap(void Function() open) {}
+  void onTap(void Function(String tag) open) {}
 }
 
 class _Server implements HttpClientAdapter {

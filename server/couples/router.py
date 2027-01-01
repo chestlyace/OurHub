@@ -9,6 +9,7 @@ from auth.security import get_current_user
 from couples.members import reassign_slots
 from database import get_db
 from journal import live, media
+from notes.cleanup import photos_of_couple
 from models import (
     ChangePinRequest,
     CreateCoupleRequest,
@@ -292,6 +293,7 @@ async def leave_couple(
                 couple_id,
             )
             background.add_task(media.delete_files_of, entries)
+            background.add_task(media.delete_photos, await photos_of_couple(db, couple_id))
             await db.execute("DELETE FROM couples WHERE id = $1", couple_id)
         else:
             # The person who left has seen the old code.

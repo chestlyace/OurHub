@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../features/journal/data/chat_background.dart' show showTextKey;
+import '../../features/journal/data/chat_background.dart' show notesKey, showTextKey;
 import '../network/api_client_provider.dart';
 import '../providers/couple_provider.dart';
 import 'push_browser.dart';
@@ -88,6 +88,7 @@ class PushRemindersNotifier extends StateNotifier<PushStatus> {
     await _dio.post('/push/subscriptions', data: {
       ...jsonDecode(subscription) as Map<String, dynamic>,
       'show_text': prefs.getBool(showTextKey) ?? false,
+      'notes': prefs.getBool(notesKey) ?? true,
     });
   }
 

@@ -7,6 +7,10 @@ import 'chat_background_stub.dart'
 import 'chat_providers.dart';
 
 const showTextKey = 'notify_show_text';
+const notesKey = 'notify_notes';
+
+/// Where the app notes the last change it had of the notes.
+String notesSeenKey(int userId) => 'notes_seen_$userId';
 const _stayConnectedKey = 'notify_stay_connected';
 const _batteryAskedKey = 'notify_battery_asked';
 
@@ -34,11 +38,15 @@ final chatBackgroundProvider =
 class ChatNotificationSettings {
   const ChatNotificationSettings({
     this.showText = false,
+    this.notes = true,
     this.stayConnected = false,
     this.batterySaved = false,
   });
 
   final bool showText;
+
+  /// Tasks the user is given, and replies to their comments.
+  final bool notes;
 
   /// False where it is not supported.
   final bool stayConnected;
@@ -86,12 +94,15 @@ class ChatNotifications extends StateNotifier<ChatNotificationSettings> {
     if (!mounted) return;
     state = ChatNotificationSettings(
       showText: prefs.getBool(showTextKey) ?? false,
+      notes: prefs.getBool(notesKey) ?? true,
       stayConnected: stays,
       batterySaved: saved,
     );
   }
 
   Future<void> setShowText(bool value) => _set(showTextKey, value);
+
+  Future<void> setNotes(bool value) => _set(notesKey, value);
 
   Future<void> setStayConnected(bool value) async {
     await _set(_stayConnectedKey, value);

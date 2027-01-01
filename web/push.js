@@ -39,9 +39,9 @@
     unsubscribe: async () => {
       await (await current())?.unsubscribe();
     },
-    onChatTap: (open) => {
+    onTap: (open) => {
       navigator.serviceWorker?.addEventListener('message', ({ data }) => {
-        if (data.opened === 'chat') open();
+        if (data.opened) open(data.opened);
       });
     },
     subscribe: async (publicKey) => {

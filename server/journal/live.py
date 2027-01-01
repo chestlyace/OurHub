@@ -34,6 +34,8 @@ class Connection:
     user_id: int
     # The app is open in front of the user, rather than connected in the background.
     active: bool = False
+    # The note this person is in, and their cursor there.
+    note: dict | None = None
     outbox: asyncio.Queue = field(default_factory=asyncio.Queue)
 
 
@@ -60,6 +62,7 @@ def disconnect_user(user_id: int) -> None:
     for couple_id in list(connections):
         for connection in list(connections[couple_id]):
             if connection.user_id == user_id:
+                _set_note(couple_id, connection, None)
                 _forget(couple_id, connection)
                 task = asyncio.create_task(_close(connection.websocket))
                 _closing.add(task)
@@ -176,6 +179,30 @@ async def _partner_presence(couple_id: int, user_id: int) -> dict:
     }
 
 
+def _cursor(message: object) -> dict | None:
+    """The page and position someone sent, or None if they left the page."""
+    if not isinstance(message, dict) or not isinstance(message.get("page"), str):
+        return None
+    numbers = {k: message.get(k) for k in ("base", "extent", "rev")}
+    if len(message["page"]) > 36 or any(type(n) is not int for n in numbers.values()):
+        return None
+    return {"page": message["page"], **numbers}
+
+
+def _note_of(couple_id: int, user_id: int) -> dict:
+    """Where this person is, on whichever of their devices has a note open."""
+    notes = (c.note for c in connections.get(couple_id, ()) if c.user_id == user_id and c.note)
+    return {"type": "note_here", "note": next(notes, None)}
+
+
+def _set_note(couple_id: int, connection: Connection, note: dict | None) -> None:
+    if note == connection.note:
+        return
+    connection.note = note
+    here = {"type": "note_here", "note": note} if note else _note_of(couple_id, connection.user_id)
+    broadcast(couple_id, here, except_user=connection.user_id)
+
+
 async def _send_all(connection: Connection) -> None:
     while True:
         message = await connection.outbox.get()
@@ -210,6 +237,8 @@ async def ws_journal(websocket: WebSocket) -> None:
             await websocket.close(code=4004, reason="Not part of a couple")
             return
         connection.outbox.put_nowait(await _partner_presence(couple_id, user_id))
+        for partner in {c.user_id for c in connections[couple_id] if c.note} - {user_id}:
+            connection.outbox.put_nowait(_note_of(couple_id, partner))
         sender = asyncio.create_task(_send_all(connection))
         asked = False
         asked_at = time.monotonic()
@@ -246,12 +275,15 @@ async def ws_journal(websocket: WebSocket) -> None:
                 await _set_active(couple_id, connection, message["active"])
             elif message.get("typing") is True:
                 broadcast(couple_id, {"type": "typing"}, except_user=user_id)
+            elif "note" in message:
+                _set_note(couple_id, connection, _cursor(message["note"]))
     except (WebSocketDisconnect, RuntimeError):
         pass  # RuntimeError: closed from this side by disconnect_user.
     finally:
         if sender:
             sender.cancel()
         if connection in connections.get(couple_id, ()):
+            _set_note(couple_id, connection, None)
             try:
                 await _set_active(couple_id, connection, False)
             finally:

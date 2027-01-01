@@ -49,6 +49,7 @@ class JournalRealtimeService {
   bool _disposed = false;
   bool _active = false;
   DateTime? _typingSent;
+  Map<String, dynamic>? _note;
 
   /// Connects now, unless it is connected or about to be.
   Future<void> connect() async {
@@ -134,7 +135,13 @@ class JournalRealtimeService {
     _send({'typing': true});
   }
 
-  void _send(Map<String, Object> message) =>
+  /// Says which note is open. Said again after each new connection.
+  void showNote(Map<String, dynamic>? note) {
+    _note = note;
+    if (connected.value) _send({'note': note});
+  }
+
+  void _send(Map<String, Object?> message) =>
       _channel?.sink.add(jsonEncode(message));
 
   void _onMessage(dynamic data) {
@@ -146,6 +153,7 @@ class JournalRealtimeService {
       _failures = 0;
       connected.value = true;
       if (_active) _send({'active': true});
+      if (_note != null) _send({'note': _note});
     }
     onMessage(message);
   }

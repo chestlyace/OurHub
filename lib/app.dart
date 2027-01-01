@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart'
+    show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers/auth_provider.dart';
@@ -12,7 +15,9 @@ import 'shared/widgets/glass_nav_bar.dart';
 import 'features/journal/data/chat_background.dart';
 import 'features/journal/data/chat_providers.dart';
 import 'features/journal/presentation/chat_screen.dart';
-import 'features/goals/presentation/goals_screen.dart';
+import 'features/notes/data/notes_providers.dart';
+import 'features/notes/domain/note_reminders.dart';
+import 'features/notes/presentation/notes_screen.dart';
 import 'features/calendar/presentation/calendar_screen.dart';
 import 'features/spiritual_life/presentation/spiritual_life_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
@@ -25,6 +30,7 @@ class App extends ConsumerStatefulWidget {
 }
 
 class _AppState extends ConsumerState<App> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -33,6 +39,7 @@ class _AppState extends ConsumerState<App> {
     _lifecycle = AppLifecycleListener(
       onHide: () {
         ref.read(appLockProvider).hidden();
+        ref.read(notesSyncProvider)?.rememberSeen();
         ref.read(chatBackgroundProvider).setAppInFront(false);
       },
       onShow: () {
@@ -43,10 +50,46 @@ class _AppState extends ConsumerState<App> {
         }
       },
     );
-    ref.read(reminderServiceProvider).onTap = (payload) {
-      if (payload == chatPayload) _openChat();
-    };
-    ref.read(pushBrowserProvider).onChatTap(_openChat);
+    final reminders = ref.read(reminderServiceProvider)..onTap = _openTapped;
+    if (reminders.launchedBy case final notification?) {
+      reminders.launchedBy = null;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _openTapped(notification));
+    }
+    ref.read(pushBrowserProvider).onTap(_openTapped);
+  }
+
+  void _openTapped(String? notification) {
+    if (notification == chatPayload) return _openChat();
+    final page = pageOfNotification(notification);
+    if (page != null) _openNote(page);
+  }
+
+  void _openNote(String pageId) {
+    ref.read(homeTabProvider.notifier).state = 1;
+    final router = ref.read(appRouterProvider);
+    final location = '/notes/page?id=$pageId';
+    if (!ref.read(appLockProvider).isUnlocked) {
+      router.go(location); // Opens once the PIN is entered.
+    } else if (router.state.uri.toString() != location) {
+      router.push(location);
+    }
+  }
+
+  void _showAlert(NoteAlert alert) {
+    if (!ref.read(chatNotificationsProvider).notes ||
+        !ref.read(appLockProvider).inUse.value) {
+      return;
+    }
+    final text = alert.wording(showText: true);
+    _messenger.currentState?.showSnackBar(SnackBar(
+      content: Text(
+          [text.title, text.body].where((part) => part.isNotEmpty).join(': '),
+          maxLines: 2, overflow: TextOverflow.ellipsis),
+      persist: false,
+      action: SnackBarAction(
+          label: 'Open', onPressed: () => _openNote(alert.pageId)),
+    ));
   }
 
   void _openChat() {
@@ -78,7 +121,22 @@ class _AppState extends ConsumerState<App> {
     });
     // Opens the stored conversation while the PIN is being entered.
     ref.listen(chatNotificationsProvider, (_, _) {});
+    ref.listen(noteRemindersProvider, (before, now) {
+      if (now != null && !listEquals(before, now)) {
+        ref.read(reminderServiceProvider).syncNotes(now);
+      }
+    });
+    ref.listen(noteProblemsProvider, (_, problem) {
+      if (problem.valueOrNull case final text? when !problem.isLoading) {
+        _messenger.currentState?.showSnackBar(SnackBar(content: Text(text)));
+      }
+    });
+    ref.listen(noteAlertProvider, (_, alert) {
+      if (alert != null) _showAlert(alert);
+    });
     return MaterialApp.router(
+      scaffoldMessengerKey: _messenger,
+      localizationsDelegates: FlutterQuillLocalizations.localizationsDelegates,
       title: 'Twofold',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
@@ -128,7 +186,7 @@ class HomeShell extends ConsumerWidget {
                   index: tab,
                   children: [
                     ChatScreen(keyboardHeight: media.viewInsets.bottom),
-                    const GoalsScreen(),
+                    const NotesScreen(),
                     const CalendarScreen(),
                     const SpiritualLifeScreen(),
                     const SettingsScreen(),

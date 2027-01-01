@@ -1,5 +1,7 @@
 import asyncpg
 
+from db.notes import NOTES_SQL, copy_goals
+
 MIGRATION_SQL = """
 CREATE TABLE IF NOT EXISTS users (
     id            BIGSERIAL PRIMARY KEY,
@@ -328,6 +330,8 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_MIGRATE_JOURNAL_AUTHOR)
         await conn.execute(_MIGRATE_JOURNAL_CHAT)
         await conn.execute(_REPAIR_PARTNER_SLOTS)
+        await conn.execute(NOTES_SQL)
+        await copy_goals(conn)
 
         # Backfill prayer_points partner columns from couple_members
         await conn.execute("""

@@ -3,6 +3,7 @@ import json
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from pywebpush import WebPushException
@@ -217,18 +218,29 @@ async def test_event_fires_at_its_lead_time(client, db):
     assert sorted(d.body for d in due) == ["Coming up: Call", "Dinner • Mozza"]
 
 
-async def test_goal_cadences(client, db):
+async def _page(client, headers, delta="[]", **props):
+    page_id = str(uuid4())
+    resp = await client.post(
+        f"/notes/pages/{page_id}/changes",
+        json={"client_id": str(uuid4()), "base": 0, "props": props,
+              "delta": delta if delta != "[]" else json.dumps([{"insert": "\n"}])},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    return page_id
+
+
+async def test_page_cadences(client, db):
     alice, _ = await _couple(client)
     await _subscribe(client, alice)
     for cadence in ("daily", "weekly", "monthly"):
-        goal = await client.post(
-            "/goals", json={"title": cadence, "period": "monthly", "owner_type": "joint"}, headers=alice
-        )
-        await db.execute(
-            "UPDATE goals SET reminder_cadence = $1, reminder_hour = 9, reminder_minute = 30, "
-            "created_at = '2026-12-31T12:00:00Z' WHERE id = $2",
-            cadence, goal.json()["id"],
-        )
+        await _page(client, alice, title=cadence, reminder_cadence=cadence, reminder_hour=9,
+                    reminder_minute=30)
+    await _page(client, alice, title="gone", reminder_cadence="daily", reminder_hour=9,
+                reminder_minute=30, deleted=True)
+    await _page(client, alice, title="template", reminder_cadence="daily", reminder_hour=9,
+                reminder_minute=30, is_template=True)
+    await db.execute("UPDATE note_pages SET created_at = '2026-12-31T12:00:00Z'")
 
     async def titles(day, month=1):
         return sorted(d.title for d in await _due(db, _utc(2027, month, day, 9, 30)))
@@ -239,15 +251,35 @@ async def test_goal_cadences(client, db):
     assert await titles(28, month=2) == ["daily", "monthly"]  # clamped to a short month
 
 
-async def test_goal_without_a_time_defaults_to_nine(client, db):
+async def test_page_without_a_time_defaults_to_nine(client, db):
     alice, _ = await _couple(client)
     await _subscribe(client, alice)
-    await client.post(
-        "/goals", json={"title": "Run", "period": "monthly", "owner_type": "joint"}, headers=alice
-    )
-    await db.execute("UPDATE goals SET reminder_cadence = 'daily'")
+    await _page(client, alice, title="Run", reminder_cadence="daily")
     due = await _due(db, _utc(2027, 1, 5, 9, 0))
     assert [d.body for d in due] == ["Reminder: Run"]
+
+
+async def test_tasks_remind_the_person_they_are_for(client, db):
+    alice, bob = await _couple(client)
+    await _subscribe(client, alice, ENDPOINT + "/a")
+    await _subscribe(client, bob, ENDPOINT + "/b")
+    me = (await client.get("/couples/me", headers=alice)).json()["user"]["id"]
+    line = lambda text, state, *details: [  # noqa: E731
+        {"insert": text}, *({"insert": d} for d in details),
+        {"insert": "\n", "attributes": {"list": state}},
+    ]
+    at_nine = {"due": "2027-01-05 09:00"}
+    await _page(client, alice, json.dumps([
+        *line("Mine", "unchecked", {"person": str(me)}, at_nine),
+        *line("Ours", "unchecked", at_nine),
+        *line("Done", "checked", at_nine),
+        *line("Some time that day", "unchecked", {"due": "2027-01-05"}),
+        *line("Tomorrow", "unchecked", {"due": "2027-01-06 09:00"}),
+    ]), title="Trip")
+    due = await _due(db, _utc(2027, 1, 5, 9, 0))
+    assert sorted((d.endpoint[-1], d.title, d.body) for d in due) == [
+        ("a", "Trip", "Mine"), ("a", "Trip", "Ours"), ("b", "Trip", "Ours"),
+    ]
 
 
 async def test_reading_fires_at_eight_during_the_plan(client, db):

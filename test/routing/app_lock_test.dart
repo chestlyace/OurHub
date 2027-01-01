@@ -15,7 +15,7 @@ import 'package:ourhub/core/providers/couple_provider.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/auth/presentation/login_screen.dart';
 import 'package:ourhub/features/couples/presentation/pin_lock_screen.dart';
-import 'package:ourhub/features/goals/presentation/goal_details_screen.dart';
+import 'package:ourhub/features/notes/presentation/notes_screen.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
 
@@ -188,9 +188,9 @@ void main() {
   testWidgets('the PIN returns to the screen that was opened, above home',
       (tester) async {
     final container =
-        await openAt(tester, '/goals/detail?id=7', signedIn: true);
+        await openAt(tester, '/notes/page?id=7', signedIn: true);
     await enterPin(tester, '1234');
-    expect(find.byType(GoalDetailsScreen), findsOneWidget);
+    expect(find.byType(NotePageScreen), findsOneWidget);
     expect(container.read(appRouterProvider).canPop(), isTrue);
   });
 

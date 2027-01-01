@@ -4,7 +4,16 @@ from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 def _known_timezone(name: str) -> str:
@@ -221,66 +230,141 @@ class StreakCalendarResponse(BaseModel):
     partners: List[StreakCalendarPartner]
 
 
-class CreateGoalRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    description: str | None = None
-    owner_type: Literal["mine", "joint"]
-    period: Literal["weekly", "monthly", "yearly"] = "monthly"
-    deadline: date | None = None
+# The largest number Postgres can store.
+MAX_BIGINT = 2**63 - 1
 
 
-class UpdateGoalRequest(BaseModel):
-    title: str | None = Field(None, min_length=1, max_length=200)
-    description: str | None = None
+def _storable(v):
+    """Without what can't be stored or sent: zero characters, and halves of emoji."""
+    if not isinstance(v, str):
+        return v
+    return v.replace("\0", "").encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
+
+
+Storable = Annotated[str, BeforeValidator(_storable)]
+
+
+class NoteProps(BaseModel):
+    """What a page has besides its text. A change names only the fields it sets."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Storable = Field("", max_length=200)
+    kind: str = Field("page", pattern=r"^[a-z_]{1,30}$")
+    owner_id: int | None = Field(None, le=MAX_BIGINT)
     period: Literal["weekly", "monthly", "yearly"] | None = None
     deadline: date | None = None
     reminder_cadence: Literal["daily", "weekly", "monthly"] | None = None
     reminder_hour: int | None = Field(None, ge=0, le=23)
     reminder_minute: int | None = Field(None, ge=0, le=59)
+    is_template: bool = False
+    deleted: bool = False
 
 
-class GoalTaskResponse(BaseModel):
-    id: int
-    goal_id: int
-    title: str
-    done: bool
-    sort_order: int
+class NoteChangeRequest(BaseModel):
+    client_id: UUID
+    # The page's number on the device that made the change; 0 for a new page.
+    base: int = Field(ge=0)
+    delta: str = Field("[]", max_length=500_000)
+    props: NoteProps = Field(default_factory=NoteProps)
 
 
-class GoalResponse(BaseModel):
-    id: int
-    couple_id: int
-    owner_id: int | None
-    owner_type: Literal["mine", "his", "joint"]
-    title: str
-    description: str | None
-    period: str
-    deadline: date | None
-    reminder_cadence: str | None
-    reminder_hour: int | None
-    reminder_minute: int | None
-    progress_pct: int
-    done_count: int
-    total_count: int
+class NoteChange(BaseModel):
+    page_id: UUID
+    rev: int
+    client_id: UUID
+    author_id: int | None
+    delta: str
+    props: dict
     created_at: datetime
 
 
-class GoalDetailResponse(GoalResponse):
-    tasks: List[GoalTaskResponse] = []
+class NotePage(BaseModel):
+    id: UUID
+    rev: int
+    content: str
+    props: NoteProps
+    created_by: int | None
+    created_at: datetime
+    updated_by: int | None
+    updated_at: datetime
 
 
-class GoalListResponse(BaseModel):
-    goals: List[GoalResponse]
-    total: int
+class CreateNoteCommentRequest(BaseModel):
+    id: UUID
+    page_id: UUID
+    parent_id: UUID | None = None
+    text: Storable = Field(min_length=1, max_length=5_000)
+    # The words it is about, shown when they are no longer in the page.
+    quote: Storable = Field("", max_length=500)
 
 
-class TaskCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+class UpdateNoteCommentRequest(BaseModel):
+    text: Storable | None = Field(None, min_length=1, max_length=5_000)
+    resolved: bool | None = None
+    deleted: Literal[True] | None = None
 
 
-class TaskUpdateRequest(BaseModel):
-    title: str | None = Field(None, min_length=1, max_length=200)
-    done: bool | None = None
+class NoteComment(BaseModel):
+    id: UUID
+    page_id: UUID
+    parent_id: UUID | None
+    rev: int
+    author_id: int | None
+    text: str
+    quote: str
+    resolved: bool
+    deleted: bool
+    created_at: datetime
+    edited_at: datetime | None
+
+
+class NotePagesResponse(BaseModel):
+    pages: list[NotePage]
+    comments: list[NoteComment]
+    rev: int
+
+
+class NoteSyncResponse(BaseModel):
+    changes: list[NoteChange]
+    comments: list[NoteComment]
+    rev: int
+    has_more: bool
+
+
+class NoteVersion(BaseModel):
+    """Changes one person made without a long break."""
+
+    rev: int
+    author_id: int | None
+    started_at: datetime
+    ended_at: datetime
+
+
+class NoteHistoryResponse(BaseModel):
+    versions: list[NoteVersion]
+
+
+class NoteVersionResponse(BaseModel):
+    content: str
+    # The page as it was before this version.
+    previous: str
+
+
+class NoteAlert(BaseModel):
+    """A task given to this person, or a reply to their comment."""
+
+    rev: int
+    page_id: UUID
+    kind: Literal["task", "reply"]
+    page_title: str
+    author_name: str | None
+    text: str
+
+
+class NoteAlertsResponse(BaseModel):
+    alerts: list[NoteAlert]
+    rev: int
 
 
 class CreateCalendarEventRequest(BaseModel):
@@ -481,6 +565,7 @@ class PushSubscriptionCreate(BaseModel):
     auth: str = Field(min_length=1, max_length=100)
     timezone: TimeZoneName
     show_text: bool = False
+    notes: bool = True
 
     @field_validator("endpoint")
     @classmethod

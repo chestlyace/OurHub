@@ -22,8 +22,8 @@ abstract interface class PushBrowser {
 
   Future<void> unsubscribe();
 
-  /// Calls [open] when the user taps a message notification.
-  void onChatTap(void Function() open);
+  /// Calls [open] with the tag of a notification that the user taps.
+  void onTap(void Function(String tag) open);
 }
 
 final pushBrowserProvider = Provider<PushBrowser>((ref) => createPushBrowser());
