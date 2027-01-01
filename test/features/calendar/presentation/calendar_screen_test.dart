@@ -9,7 +9,6 @@ import 'package:ourhub/features/calendar/domain/calendar_event.dart';
 import 'package:ourhub/core/services/reminder_service.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
 import 'package:ourhub/features/calendar/presentation/calendar_screen.dart';
-import 'package:ourhub/features/goals/domain/goal.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
@@ -59,21 +58,6 @@ class FakeCalendarRepository implements CalendarRepository {
       _events.firstWhere((e) => e.id == eventId);
 }
 
-/// Stub that does nothing, so tests don't need the notifications plugin.
-class _NoopReminders extends LocalReminderService {
-  @override
-  Future<void> scheduleForEvent(CalendarEvent event) async {}
-
-  @override
-  Future<void> cancelForEvent(int eventId) async {}
-
-  @override
-  Future<void> scheduleForGoal(Goal goal) async {}
-
-  @override
-  Future<void> cancelForGoal(int goalId) async {}
-}
-
 void main() {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
@@ -114,7 +98,7 @@ void main() {
               .overrideWith((ref) => FakeCalendarRepository(events)),
           if (displayedMonth != null)
             displayedMonthProvider.overrideWith((ref) => displayedMonth),
-          reminderServiceProvider.overrideWith((ref) => _NoopReminders()),
+          reminderServiceProvider.overrideWith((ref) => LocalReminderService(supported: false)),
           coupleWithUserProvider.overrideWith((ref) async => CoupleWithUser(
                 couple: Couple(
                 id: 1,

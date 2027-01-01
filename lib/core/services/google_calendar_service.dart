@@ -7,6 +7,27 @@ import 'package:googleapis/calendar/v3.dart' as gcal;
 import '../../features/calendar/domain/calendar_event.dart';
 import '../config/app_config.dart';
 
+/// Google rejects an event that has both a date and a time. For all-day events
+/// its end is the day after the last one.
+gcal.Event toGoogleEvent(CalendarEvent event) {
+  final start = event.startAt.toLocal();
+  final end = event.endAt?.toLocal();
+  final last = end ?? start;
+  final location = event.location ?? '';
+  return gcal.Event(
+    summary: event.title,
+    location: location.isEmpty ? null : location,
+    start: event.allDay
+        ? gcal.EventDateTime(date: DateTime(start.year, start.month, start.day))
+        : gcal.EventDateTime(dateTime: start),
+    end: event.allDay
+        ? gcal.EventDateTime(
+            date: DateTime(last.year, last.month, last.day + 1))
+        : gcal.EventDateTime(
+            dateTime: end ?? start.add(const Duration(hours: 1))),
+  );
+}
+
 /// One-way export of OurHub events into the user's primary Google Calendar.
 /// Deliberately no two-way sync: we only insert and remember the remote id.
 class GoogleCalendarService {
@@ -32,36 +53,14 @@ class GoogleCalendarService {
       throw GoogleExportException('Google sign-in did not yield an auth client');
     }
 
-    final localStart = event.startAt.toLocal();
-    final localEnd = (event.endAt ?? localStart.add(const Duration(hours: 1))).toLocal();
-
-    final googleEvent = gcal.Event(
-      summary: event.title,
-      location: (event.location == null || event.location!.isEmpty)
-          ? null
-          : event.location,
-      start: gcal.EventDateTime(
-        dateTime: localStart,
-        timeZone: localStart.timeZoneName,
-        date: event.allDay ? _dateOnly(localStart) : null,
-      ),
-      end: gcal.EventDateTime(
-        dateTime: localEnd,
-        timeZone: localEnd.timeZoneName,
-        date: event.allDay ? _dateOnly(localEnd) : null,
-      ),
-    );
-
     try {
       final created =
-          await gcal.CalendarApi(client).events.insert(googleEvent, 'primary');
+          await gcal.CalendarApi(client).events.insert(toGoogleEvent(event), 'primary');
       return created.id!;
     } finally {
       client.close();
     }
   }
-
-  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 }
 
 final googleCalendarServiceProvider = Provider<GoogleCalendarService>((ref) {

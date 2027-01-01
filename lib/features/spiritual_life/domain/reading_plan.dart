@@ -1,3 +1,5 @@
+import 'partner_ticks.dart';
+
 enum ChapterStatus { pending, done, missed, rescheduled }
 
 class ReadingPlan {
@@ -42,7 +44,7 @@ class ReadingPlan {
       );
 }
 
-class ReadingChapter {
+class ReadingChapter with PartnerTicks {
   const ReadingChapter({
     required this.chapterNumber,
     required this.dueDate,
@@ -50,6 +52,7 @@ class ReadingChapter {
     required this.status,
     required this.aDone,
     required this.bDone,
+    required this.mySlot,
     required this.rescheduled,
     this.notes,
   });
@@ -58,8 +61,12 @@ class ReadingChapter {
   final DateTime dueDate;
   final DateTime effectiveDueDate;
   final ChapterStatus status;
+  @override
   final bool aDone;
+  @override
   final bool bDone;
+  @override
+  final String mySlot;
   final bool rescheduled;
   final String? notes;
 
@@ -70,6 +77,7 @@ class ReadingChapter {
         status: _status(json['status'] as String),
         aDone: json['a_done'] as bool,
         bDone: json['b_done'] as bool,
+        mySlot: json['my_slot'] as String,
         rescheduled: json['rescheduled'] as bool,
         notes: json['notes'] as String?,
       );

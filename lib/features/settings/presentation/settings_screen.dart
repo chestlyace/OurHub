@@ -12,6 +12,7 @@ import '../../../core/network/error_message.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../core/services/push_reminders.dart';
+import '../../../core/services/reminder_service.dart';
 import '../../../routing/app_lock.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/models.dart';
@@ -462,6 +463,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     if (!await _save((repo) => repo.leaveCouple()) || !mounted) return;
     ref.read(appLockProvider).signedOut();
+    ref.read(reminderServiceProvider).cancelAll();
     context.go('/');
   }
 

@@ -36,9 +36,7 @@ class CalendarEventsNotifier extends StateNotifier<AsyncValue<List<CalendarEvent
     try {
       final events = await _repo.listEvents();
       state = AsyncValue.data(events);
-      for (final event in events.where((e) => e.hasReminder)) {
-        unawaited(_reminders.scheduleForEvent(event));
-      }
+      unawaited(_reminders.syncEvents(events));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -53,11 +51,7 @@ class CalendarEventsNotifier extends StateNotifier<AsyncValue<List<CalendarEvent
           : [...events.sublist(0, index), event, ...events.sublist(index + 1)];
       return next;
     });
-    if (event.hasReminder && event.reminderFireAt!.isAfter(DateTime.now())) {
-      unawaited(_reminders.scheduleForEvent(event));
-    } else {
-      unawaited(_reminders.cancelForEvent(event.id));
-    }
+    unawaited(_reminders.scheduleForEvent(event));
   }
 
   void remove(int eventId) {

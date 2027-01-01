@@ -8,12 +8,12 @@ class OccurrenceRow extends StatelessWidget {
   const OccurrenceRow({
     super.key,
     required this.occurrence,
-    required this.onConfirm,
+    required this.onToggle,
     required this.onReschedule,
   });
 
   final PrayerOccurrence occurrence;
-  final VoidCallback onConfirm;
+  final VoidCallback onToggle;
   final VoidCallback onReschedule;
 
   @override
@@ -52,10 +52,9 @@ class OccurrenceRow extends StatelessWidget {
           Row(
             children: [
               ConfirmationRow(
-                aDone: occurrence.aDone,
-                bDone: occurrence.bDone,
-                onToggleA: onConfirm,
-                onToggleB: onConfirm,
+                mineDone: occurrence.mineDone,
+                partnerDone: occurrence.partnerDone,
+                onToggle: onToggle,
               ),
               const Spacer(),
               if (occurrence.status == OccurrenceStatus.missed)

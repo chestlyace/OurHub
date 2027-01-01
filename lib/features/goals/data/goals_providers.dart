@@ -30,9 +30,7 @@ class GoalsNotifier extends StateNotifier<AsyncValue<List<Goal>>> {
     try {
       final goals = await _repo.listGoals();
       state = AsyncValue.data(goals);
-      for (final goal in goals.where((g) => g.hasReminder)) {
-        unawaited(_reminders.scheduleForGoal(goal));
-      }
+      unawaited(_reminders.syncGoals(goals));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -75,6 +73,7 @@ final goalDetailProvider =
   (ref, goalId) => GoalDetailNotifier(ref, goalId),
 );
 
+/// Changes that fail to save throw, so that the screen can say so.
 class GoalDetailNotifier extends StateNotifier<AsyncValue<GoalDetail>> {
   GoalDetailNotifier(this._ref, this.goalId) : super(const AsyncValue.loading()) {
     load();
@@ -100,53 +99,41 @@ class GoalDetailNotifier extends StateNotifier<AsyncValue<GoalDetail>> {
     }
   }
 
-  Future<void> toggleTask(GoalTask task) async {
-    _updateState((detail) => detail.toggling(task.id));
-
-    try {
-      await _repo.updateTask(goalId, task.id, done: !task.done);
-      await refreshCounters();
-    } catch (_) {
-      await load();
-    }
-  }
+  Future<void> toggleTask(GoalTask task) => _optimistically(
+        (detail) => detail.toggling(task.id),
+        () => _repo.updateTask(goalId, task.id, done: !task.done),
+      );
 
   Future<void> addTask(String title) async {
-    if (title.trim().isEmpty) return;
-    try {
-      final task = await _repo.addTask(goalId, title.trim());
-      state = state.whenData((detail) => detail.withTasks([...detail.tasks, task]));
-    } catch (_) {
-      // Keep current state; next load picks the task up.
-    }
+    final task = await _repo.addTask(goalId, title);
+    state = state.whenData((detail) => detail.withTasks([...detail.tasks, task]));
+    _syncList();
   }
 
-  Future<void> deleteTask(int taskId) async {
-    _updateState((detail) => detail.withoutTask(taskId));
+  Future<void> deleteTask(int taskId) => _optimistically(
+        (detail) => detail.withoutTask(taskId),
+        () => _repo.deleteTask(goalId, taskId),
+      );
+
+  /// Shows a change at once, and takes it back when saving it fails.
+  Future<void> _optimistically(GoalDetail Function(GoalDetail) change,
+      Future<void> Function() save) async {
+    final before = state;
+    state = state.whenData(change);
     try {
-      await _repo.deleteTask(goalId, taskId);
-      await refreshCounters();
+      await save();
     } catch (_) {
-      // Optimistic state kept; reload fixes any drift.
+      state = before;
+      rethrow;
     }
+    await refreshCounters();
   }
 
   Future<void> setReminder(ReminderCadence? cadence, int hour, int minute) async {
-    try {
-      final goal = await _repo.setReminder(goalId, cadence,
-          hour: hour, minute: minute);
-      state = state.whenData(
-        (detail) => GoalDetail(goal: goal, tasks: detail.tasks),
-      );
-      _syncList();
-      if (goal.hasReminder) {
-        unawaited(_reminders.scheduleForGoal(goal));
-      } else {
-        unawaited(_reminders.cancelForGoal(goal.id));
-      }
-    } catch (_) {
-      // Reminder change failed; UI keeps showing last known value.
-    }
+    final goal = await _repo.setReminder(goalId, cadence,
+        hour: hour, minute: minute);
+    _showGoal(goal);
+    unawaited(_reminders.scheduleForGoal(goal));
   }
 
   Future<void> saveEdits({
@@ -156,34 +143,20 @@ class GoalDetailNotifier extends StateNotifier<AsyncValue<GoalDetail>> {
     DateTime? deadline,
     bool clearDeadline = false,
   }) async {
-    try {
-      final goal = await _repo.updateGoal(
-        goalId,
-        title: title,
-        description: description,
-        period: period,
-        deadline: deadline,
-        clearDeadline: clearDeadline,
-      );
-      state = state.whenData(
-        (detail) => GoalDetail(goal: goal, tasks: detail.tasks),
-      );
-      _syncList();
-    } catch (_) {
-      // Edits failed; keep showing last known values.
-    }
+    _showGoal(await _repo.updateGoal(
+      goalId,
+      title: title,
+      description: description,
+      period: period,
+      deadline: deadline,
+      clearDeadline: clearDeadline,
+    ));
   }
 
-  /// Deletes the goal. Returns true when it was actually removed.
-  Future<bool> deleteGoal() async {
-    try {
-      await _repo.deleteGoal(goalId);
-      unawaited(_reminders.cancelForGoal(goalId));
-      _listNotifier.remove(goalId);
-      return true;
-    } catch (_) {
-      return false;
-    }
+  Future<void> deleteGoal() async {
+    await _repo.deleteGoal(goalId);
+    unawaited(_reminders.cancelForGoal(goalId));
+    _listNotifier.remove(goalId);
   }
 
   Future<void> refreshCounters() async {
@@ -196,8 +169,11 @@ class GoalDetailNotifier extends StateNotifier<AsyncValue<GoalDetail>> {
     }
   }
 
-  void _updateState(GoalDetail Function(GoalDetail) transform) {
-    state = state.whenData(transform);
+  void _showGoal(Goal goal) {
+    state = state.whenData(
+      (detail) => GoalDetail(goal: goal, tasks: detail.tasks),
+    );
+    _syncList();
   }
 
   void _syncList() {

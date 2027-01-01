@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers/auth_provider.dart';
 import 'core/providers/couple_provider.dart';
+import 'core/services/reminder_service.dart';
 import 'routing/app_lock.dart';
 import 'routing/app_router.dart';
 import 'shared/theme/app_theme.dart';
@@ -48,6 +49,7 @@ class _AppState extends ConsumerState<App> {
     ref.listen(authStateProvider, (_, auth) {
       if (auth.isLoading || auth.isAuthenticated) return;
       ref.read(appLockProvider).signedOut();
+      ref.read(reminderServiceProvider).cancelAll();
       ref.invalidate(coupleWithUserProvider);
       router.go('/');
     });

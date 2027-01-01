@@ -1,3 +1,5 @@
+import 'partner_ticks.dart';
+
 enum OccurrenceStatus { pending, done, missed, rescheduled }
 
 class PrayerSchedule {
@@ -33,7 +35,7 @@ class PrayerSchedule {
       );
 }
 
-class PrayerOccurrence {
+class PrayerOccurrence with PartnerTicks {
   const PrayerOccurrence({
     required this.occurrenceDate,
     required this.dueAt,
@@ -41,6 +43,7 @@ class PrayerOccurrence {
     required this.status,
     required this.aDone,
     required this.bDone,
+    required this.mySlot,
     required this.rescheduled,
   });
 
@@ -48,8 +51,12 @@ class PrayerOccurrence {
   final DateTime dueAt;
   final DateTime effectiveDueAt;
   final OccurrenceStatus status;
+  @override
   final bool aDone;
+  @override
   final bool bDone;
+  @override
+  final String mySlot;
   final bool rescheduled;
 
   factory PrayerOccurrence.fromJson(Map<String, dynamic> json) =>
@@ -60,6 +67,7 @@ class PrayerOccurrence {
         status: _status(json['status'] as String),
         aDone: json['a_done'] as bool,
         bDone: json['b_done'] as bool,
+        mySlot: json['my_slot'] as String,
         rescheduled: json['rescheduled'] as bool,
       );
 

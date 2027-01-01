@@ -31,19 +31,12 @@ class ReadingTab extends ConsumerWidget {
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
                 data: (streak) => GestureDetector(
-                    onTap: () async {
-                      final repo = ref.read(spiritualLifeRepositoryProvider);
-                      final calendar = await repo.getReadingStreakCalendar();
-                      if (context.mounted) {
-                        showModalBottomSheet(
-                          context: context,
-                          backgroundColor: Colors.transparent,
-                          isScrollControlled: true,
-                          builder: (_) =>
-                              StreakCalendarSheet(calendar: calendar),
-                        );
-                      }
-                    },
+                    onTap: () => StreakCalendarSheet.show(
+                      context,
+                      load: ref
+                          .read(spiritualLifeRepositoryProvider)
+                          .getReadingStreakCalendar,
+                    ),
                     child: NeuCard(
                       borderRadius: 9999,
                       padding: const EdgeInsets.symmetric(
@@ -81,7 +74,10 @@ class ReadingTab extends ConsumerWidget {
                 return _emptyState('No reading plans yet.\nStart one together!');
               }
               return Column(
-                children: list.map((p) => ReadingPlanCard(plan: p)).toList(),
+                children: [
+                  for (final p in list)
+                    ReadingPlanCard(key: ValueKey(p.id), plan: p),
+                ],
               );
             },
             loading: () => const Center(
@@ -122,16 +118,7 @@ class ReadingTab extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => AddReadingPlanSheet(
-        onSubmit: ({required title, required sourceType, required totalChapters,
-            required startDate, required endDate}) {
-          ref.read(readingPlansProvider.notifier).create(
-                title: title,
-                sourceType: sourceType,
-                totalChapters: totalChapters,
-                startDate: startDate,
-                endDate: endDate,
-              );
-        },
+        onSubmit: ref.read(readingPlansProvider.notifier).create,
       ),
     );
   }

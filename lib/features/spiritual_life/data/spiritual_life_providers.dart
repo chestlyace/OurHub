@@ -13,6 +13,7 @@ final prayerPointsProvider =
   (ref) => PrayerPointsNotifier(ref),
 );
 
+/// Changes that fail to save throw, so that the screen can say so.
 class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> {
   PrayerPointsNotifier(this._ref) : super(const AsyncValue.loading()) {
     load();
@@ -30,60 +31,33 @@ class PrayerPointsNotifier extends StateNotifier<AsyncValue<List<PrayerPoint>>> 
   }
 
   Future<void> add(String title, {String? note}) async {
-    try {
-      final p = await _repo.createPoint(title: title, note: note);
-      state = state.whenData((list) => [p, ...list]);
-    } catch (_) {}
+    final p = await _repo.createPoint(title: title, note: note);
+    state = state.whenData((list) => [p, ...list]);
   }
 
+  /// Sets or undoes your own tick.
   Future<void> toggle(PrayerPoint p) async {
-    try {
-      final updated = await _repo.updatePoint(p.id, PrayerPointUpdate(done: true));
-      state = state.whenData((list) =>
-          list.map((e) => e.id == p.id ? updated : e).toList());
-    } catch (_) {
-      await load();
-    }
-  }
-
-  Future<void> toggleA(PrayerPoint p) async {
-    try {
-      final updated = await _repo.updatePoint(
-          p.id, const PrayerPointUpdate(done: true));
-      state = state.whenData((list) =>
-          list.map((e) => e.id == p.id ? updated : e).toList());
-    } catch (_) {
-      await load();
-    }
-  }
-
-  Future<void> toggleB(PrayerPoint p) async {
-    try {
-      final updated = await _repo.updatePoint(
-          p.id, const PrayerPointUpdate(done: true));
-      state = state.whenData((list) =>
-          list.map((e) => e.id == p.id ? updated : e).toList());
-    } catch (_) {
-      await load();
-    }
+    _replace(
+        await _repo.updatePoint(p.id, PrayerPointUpdate(done: !p.mineDone)));
+    _ref.invalidate(prayerStreakProvider);
   }
 
   Future<void> update(int id, {required String title, String? note}) async {
-    try {
-      final updated = await _repo.updatePoint(
-        id,
-        PrayerPointUpdate(title: title, note: note ?? ''),
-      );
-      state = state.whenData((list) =>
-          list.map((e) => e.id == id ? updated : e).toList());
-    } catch (_) {}
+    _replace(await _repo.updatePoint(
+      id,
+      PrayerPointUpdate(title: title, note: note ?? ''),
+    ));
   }
 
   Future<void> remove(int id) async {
+    await _repo.deletePoint(id);
     state = state.whenData((list) => list.where((e) => e.id != id).toList());
-    try {
-      await _repo.deletePoint(id);
-    } catch (_) {}
+    _ref.invalidate(prayerStreakProvider);
+  }
+
+  void _replace(PrayerPoint updated) {
+    state = state.whenData((list) =>
+        list.map((e) => e.id == updated.id ? updated : e).toList());
   }
 }
 
@@ -105,9 +79,7 @@ class PrayerSchedulesNotifier extends StateNotifier<AsyncValue<List<PrayerSchedu
     try {
       final schedules = await _repo.listSchedules();
       state = AsyncValue.data(schedules);
-      for (final s in schedules.where((s) => s.reminderEnabled)) {
-        unawaited(_reminders.scheduleForPrayerSchedule(s));
-      }
+      unawaited(_reminders.syncPrayerSchedules(schedules));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -117,23 +89,24 @@ class PrayerSchedulesNotifier extends StateNotifier<AsyncValue<List<PrayerSchedu
           int scheduleId, DateTime from, DateTime to) =>
       _repo.listOccurrences(scheduleId, from, to);
 
-  Future<PrayerOccurrence> confirm(int scheduleId, String date) async {
-    final occ = await _repo.confirmOccurrence(scheduleId, date);
-    return occ;
+  /// Sets or undoes your own tick.
+  Future<PrayerOccurrence> toggle(
+      int scheduleId, PrayerOccurrence occurrence) async {
+    final updated = await _repo.setOccurrenceDone(
+        scheduleId, occurrence.occurrenceDate, !occurrence.mineDone);
+    _ref.invalidate(prayerStreakProvider);
+    return updated;
   }
 
-  Future<PrayerOccurrence> reschedule(int scheduleId, String date, DateTime to) async =>
+  Future<PrayerOccurrence> reschedule(
+          int scheduleId, DateTime date, DateTime to) =>
       _repo.rescheduleOccurrence(scheduleId, date, to);
 
   Future<void> setReminder(PrayerSchedule s, bool enabled) async {
     final updated = await _repo.setScheduleReminder(s.id, enabled);
     state = state.whenData((list) =>
         list.map((e) => e.id == s.id ? updated : e).toList());
-    if (enabled) {
-      unawaited(_reminders.scheduleForPrayerSchedule(updated));
-    } else {
-      unawaited(_reminders.cancelForPrayerSchedule(updated.id));
-    }
+    unawaited(_reminders.scheduleForPrayerSchedule(updated));
   }
 
   Future<void> create({
@@ -141,10 +114,16 @@ class PrayerSchedulesNotifier extends StateNotifier<AsyncValue<List<PrayerSchedu
     required List<int> weekdays,
     required String time,
   }) async {
-    try {
-      await _repo.createSchedule(title: title, weekdays: weekdays, time: time);
-      await load();
-    } catch (_) {}
+    await _repo.createSchedule(title: title, weekdays: weekdays, time: time);
+    await load();
+  }
+
+  Future<void> remove(int scheduleId) async {
+    await _repo.deleteSchedule(scheduleId);
+    unawaited(_reminders.cancelForPrayerSchedule(scheduleId));
+    state = state.whenData(
+        (list) => list.where((s) => s.id != scheduleId).toList());
+    _ref.invalidate(prayerStreakProvider);
   }
 }
 
@@ -166,16 +145,18 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
     try {
       final plans = await _repo.listPlans();
       state = AsyncValue.data(plans);
-      for (final p in plans.where((p) => p.reminderEnabled)) {
-        unawaited(_reminders.scheduleForReadingPlan(p));
-      }
+      unawaited(_reminders.syncReadingPlans(plans));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<({ReadingPlan plan, List<ReadingChapter> chapters})> getPlan(int id) =>
-      _repo.getPlan(id);
+  /// The chapters of a plan. Also brings its progress in the list up to date.
+  Future<List<ReadingChapter>> chapters(int planId) async {
+    final result = await _repo.getPlan(planId);
+    _replace(result.plan);
+    return result.chapters;
+  }
 
   Future<void> create({
     required String title,
@@ -184,16 +165,14 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
     required DateTime startDate,
     required DateTime endDate,
   }) async {
-    try {
-      await _repo.createPlan(
-        title: title,
-        sourceType: sourceType,
-        totalChapters: totalChapters,
-        startDate: startDate,
-        endDate: endDate,
-      );
-      await load();
-    } catch (_) {}
+    await _repo.createPlan(
+      title: title,
+      sourceType: sourceType,
+      totalChapters: totalChapters,
+      startDate: startDate,
+      endDate: endDate,
+    );
+    await load();
   }
 
   Future<void> update(
@@ -204,74 +183,56 @@ class ReadingPlansNotifier extends StateNotifier<AsyncValue<List<ReadingPlan>>> 
     required DateTime startDate,
     required DateTime endDate,
   }) async {
-    try {
-      await _repo.updatePlan(
-        planId,
-        title: title,
-        sourceType: sourceType,
-        totalChapters: totalChapters,
-        startDate: startDate,
-        endDate: endDate,
-      );
-      await load();
-    } catch (_) {}
+    await _repo.updatePlan(
+      planId,
+      title: title,
+      sourceType: sourceType,
+      totalChapters: totalChapters,
+      startDate: startDate,
+      endDate: endDate,
+    );
+    await load();
   }
 
   Future<void> remove(int planId) async {
+    await _repo.deletePlan(planId);
+    unawaited(_reminders.cancelForReadingPlan(planId));
     state = state.whenData((list) => list.where((p) => p.id != planId).toList());
-    try {
-      await _repo.deletePlan(planId);
-      await _reminders.cancelForReadingPlan(planId);
-    } catch (_) {}
+    _ref.invalidate(readingStreakProvider);
   }
 
-  Future<ReadingChapter> confirmChapter(int planId, int chapterNumber) async =>
-      _repo.confirmChapter(planId, chapterNumber);
+  /// Sets or undoes your own tick.
+  Future<void> toggleChapter(int planId, ReadingChapter chapter) async {
+    await _repo.setChapterDone(planId, chapter.chapterNumber, !chapter.mineDone);
+    _ref.invalidate(readingStreakProvider);
+  }
 
   Future<ReadingChapter> rescheduleChapter(
-          int planId, int chapterNumber, DateTime to) async =>
+          int planId, int chapterNumber, DateTime to) =>
       _repo.rescheduleChapter(planId, chapterNumber, to);
 
   Future<ReadingChapter> saveChapterNotes(
-          int planId, int chapterNumber, String? notes) async =>
+          int planId, int chapterNumber, String? notes) =>
       _repo.saveChapterNotes(planId, chapterNumber, notes);
 
   Future<void> setReminder(ReadingPlan p, bool enabled) async {
     final updated = await _repo.setPlanReminder(p.id, enabled);
+    _replace(updated);
+    unawaited(_reminders.scheduleForReadingPlan(updated));
+  }
+
+  void _replace(ReadingPlan updated) {
     state = state.whenData((list) =>
-        list.map((e) => e.id == p.id ? updated : e).toList());
-    if (enabled) {
-      unawaited(_reminders.scheduleForReadingPlan(updated));
-    } else {
-      unawaited(_reminders.cancelForReadingPlan(updated.id));
-    }
+        list.map((e) => e.id == updated.id ? updated : e).toList());
   }
 }
-
-// ---- Reading streaks ----
 
 final readingStreakProvider = FutureProvider<Streak>((ref) async {
   final repo = ref.watch(spiritualLifeRepositoryProvider);
   return repo.getReadingStreak();
 });
 
-final readingStreakCalendarProvider =
-    FutureProvider.family<StreakCalendar, ({int? month, int? year})>(
-        (ref, params) async {
-  final repo = ref.watch(spiritualLifeRepositoryProvider);
-  return repo.getReadingStreakCalendar(month: params.month, year: params.year);
-});
-
-// ---- Prayer streaks ----
-
 final prayerStreakProvider = FutureProvider<Streak>((ref) async {
   final repo = ref.watch(spiritualLifeRepositoryProvider);
   return repo.getPrayerStreak();
-});
-
-final prayerStreakCalendarProvider =
-    FutureProvider.family<StreakCalendar, ({int? month, int? year})>(
-        (ref, params) async {
-  final repo = ref.watch(spiritualLifeRepositoryProvider);
-  return repo.getPrayerStreakCalendar(month: params.month, year: params.year);
 });

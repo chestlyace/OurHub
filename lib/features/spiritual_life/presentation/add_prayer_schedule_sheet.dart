@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
-import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
 import 'package:ourhub/shared/widgets/neu_weekday_selector.dart';
+import 'package:ourhub/shared/widgets/save_button.dart';
 import '../data/spiritual_life_providers.dart';
 
 class AddPrayerScheduleSheet extends ConsumerStatefulWidget {
@@ -29,6 +29,7 @@ class _AddPrayerScheduleSheetState
 
   @override
   Widget build(BuildContext context) {
+    final title = _titleCtl.text.trim();
     final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPadding + 20),
@@ -43,6 +44,7 @@ class _AddPrayerScheduleSheetState
             const SizedBox(height: 20),
             TextField(
               controller: _titleCtl,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: 'Schedule name',
                 hintStyle: AppTextStyles.bodyMd.copyWith(
@@ -84,32 +86,16 @@ class _AddPrayerScheduleSheetState
               ),
             ),
             const SizedBox(height: 24),
-            NeuButton(
-              expanded: true,
-              circle: false,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              onTap: () {
-                final timeStr =
-                    '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
-                ref.read(prayerSchedulesProvider.notifier).create(
-                      title: _titleCtl.text.trim(),
-                      weekdays: _weekdays,
-                      time: timeStr,
-                    );
-                Navigator.pop(context);
-              },
-              color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
-                  ? NeuColors.surfaceContainerHigh
-                  : NeuColors.primary,
-              child: Text(
-                'Create Schedule',
-                style: AppTextStyles.bodyMd.copyWith(
-                  color: _weekdays.isEmpty || _titleCtl.text.trim().isEmpty
-                      ? NeuColors.onSurfaceVariant
-                      : NeuColors.onPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            SaveButton(
+              label: 'Create Schedule',
+              onSave: title.isEmpty || _weekdays.isEmpty
+                  ? null
+                  : () => ref.read(prayerSchedulesProvider.notifier).create(
+                        title: title,
+                        weekdays: _weekdays,
+                        time: '${_time.hour.toString().padLeft(2, '0')}:'
+                            '${_time.minute.toString().padLeft(2, '0')}',
+                      ),
             ),
           ],
         ),

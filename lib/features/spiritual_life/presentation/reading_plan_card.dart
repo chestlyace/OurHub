@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/confirm_delete.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 import 'package:ourhub/shared/widgets/neu_progress_bar.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
 import 'package:ourhub/shared/widgets/neu_well.dart';
+import 'package:ourhub/shared/widgets/try_save.dart';
+import '../../../core/providers/couple_provider.dart';
 import '../../../core/services/push_reminders.dart';
 import '../data/spiritual_life_providers.dart';
 import '../domain/reading_plan.dart';
@@ -24,15 +27,22 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
   List<ReadingChapter> _chapters = [];
   bool _loading = false;
 
+  ReadingPlansNotifier get _notifier => ref.read(readingPlansProvider.notifier);
+
   Future<void> _loadChapters() async {
-    setState(() => _loading = true);
+    setState(() => _loading = _chapters.isEmpty);
     try {
-      final result = await ref.read(readingPlansProvider.notifier).getPlan(widget.plan.id);
-      _chapters = result.chapters;
+      _chapters = await _notifier.chapters(widget.plan.id);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
+
+  Future<void> _change(Future<void> Function() save) =>
+      trySave(context, () async {
+        await save();
+        if (mounted) await _loadChapters();
+      });
 
   Future<void> _editPlan() async {
     await showModalBottomSheet<void>(
@@ -41,17 +51,21 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
       backgroundColor: Colors.transparent,
       builder: (_) => AddReadingPlanSheet(
         initial: widget.plan,
-        onSubmit: ({required title, required sourceType, required totalChapters,
-            required startDate, required endDate}) {
-          ref.read(readingPlansProvider.notifier).update(
-                widget.plan.id,
-                title: title,
-                sourceType: sourceType,
-                totalChapters: totalChapters,
-                startDate: startDate,
-                endDate: endDate,
-              );
-        },
+        onSubmit: ({
+          required title,
+          required sourceType,
+          required totalChapters,
+          required startDate,
+          required endDate,
+        }) =>
+            _notifier.update(
+          widget.plan.id,
+          title: title,
+          sourceType: sourceType,
+          totalChapters: totalChapters,
+          startDate: startDate,
+          endDate: endDate,
+        ),
       ),
     );
   }
@@ -98,34 +112,15 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
     );
   }
 
-  void _confirmDeletePlan() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: NeuColors.surfaceContainerHigh,
-        title: Text('Delete plan?',
-            style: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface)),
-        content: Text(
+  Future<void> _confirmDeletePlan() async {
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Delete plan?',
+      message:
           'This will remove the reading plan and its chapters for both of you.',
-          style: AppTextStyles.bodyMd
-              .copyWith(color: NeuColors.onSurfaceVariant),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text('Cancel',
-                style: TextStyle(color: NeuColors.onSurfaceVariant)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              ref.read(readingPlansProvider.notifier).remove(widget.plan.id);
-            },
-            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
-          ),
-        ],
-      ),
     );
+    if (!confirmed || !mounted) return;
+    await trySave(context, () => _notifier.remove(widget.plan.id));
   }
 
   @override
@@ -141,7 +136,9 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
             GestureDetector(
               onTap: () {
                 setState(() => _expanded = !_expanded);
-                if (_expanded && _chapters.isEmpty) _loadChapters();
+                if (_expanded && _chapters.isEmpty) {
+                  trySave(context, _loadChapters);
+                }
               },
               child: Row(children: [
                 Expanded(
@@ -160,9 +157,8 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                   const SizedBox(width: 4),
                   NeuToggle(
                     value: plan.reminderEnabled,
-                    onChanged: (val) => ref
-                        .read(readingPlansProvider.notifier)
-                        .setReminder(plan, val),
+                    onChanged: (val) => trySave(
+                        context, () => _notifier.setReminder(plan, val)),
                   ),
                 ],
               ]),
@@ -196,11 +192,16 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
       ),
     );
     if (result == null || !mounted) return;
-    await ref.read(readingPlansProvider.notifier).saveChapterNotes(
-        widget.plan.id, c.chapterNumber,
-        result.trim().isEmpty ? null : result.trim());
-    await _loadChapters();
+    await _change(() => _notifier.saveChapterNotes(widget.plan.id,
+        c.chapterNumber, result.trim().isEmpty ? null : result.trim()));
   }
+
+  Widget _tick(String who, bool done) => Tooltip(
+        message: who,
+        child: Icon(done ? Icons.check_circle : Icons.circle_outlined,
+            color: done ? NeuColors.primary : NeuColors.onSurfaceVariant,
+            size: 18),
+      );
 
   Widget _chapterRow(ReadingChapter c) {
     final statusColor = c.status == ChapterStatus.done
@@ -216,13 +217,10 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
         borderRadius: 12,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(children: [
-          Icon(c.aDone ? Icons.check_circle : Icons.circle_outlined,
-              color: c.aDone ? NeuColors.primary : NeuColors.onSurfaceVariant,
-              size: 18),
+          _tick('You', c.mineDone),
           const SizedBox(width: 4),
-          Icon(c.bDone ? Icons.check_circle : Icons.circle_outlined,
-              color: c.bDone ? NeuColors.primary : NeuColors.onSurfaceVariant,
-              size: 18),
+          _tick(ref.watch(currentPartnerProvider)?.name ?? 'Partner',
+              c.partnerDone),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -260,13 +258,10 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.check, size: 18),
-            onPressed: () async {
-              await ref
-                  .read(readingPlansProvider.notifier)
-                  .confirmChapter(widget.plan.id, c.chapterNumber);
-              await _loadChapters();
-            },
+            tooltip: c.mineDone ? 'Undo' : 'Mark as read',
+            icon: Icon(c.mineDone ? Icons.undo : Icons.check, size: 18),
+            onPressed: () =>
+                _change(() => _notifier.toggleChapter(widget.plan.id, c)),
           ),
           if (c.status == ChapterStatus.missed)
             IconButton(
@@ -278,12 +273,9 @@ class _ReadingPlanCardState extends ConsumerState<ReadingPlanCard> {
                   firstDate: DateTime.now(),
                   lastDate: DateTime.now().add(const Duration(days: 365)),
                 );
-                if (picked != null) {
-                  await ref
-                      .read(readingPlansProvider.notifier)
-                      .rescheduleChapter(widget.plan.id, c.chapterNumber, picked);
-                  await _loadChapters();
-                }
+                if (picked == null || !mounted) return;
+                await _change(() => _notifier.rescheduleChapter(
+                    widget.plan.id, c.chapterNumber, picked));
               },
             ),
         ]),
