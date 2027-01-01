@@ -1,0 +1,4 @@
+# Gets and renews the HTTPS certificate by itself.
+{$API_DOMAIN} {
+	reverse_proxy server:8080
+}
