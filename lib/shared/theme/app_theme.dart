@@ -1,53 +1,105 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../widgets/press_scale.dart';
 import 'motion.dart';
 
 const _font = 'Inter';
 
+/// The colors of the theme in use. Widgets read them while they are built, so
+/// none may be kept in a constant. See `App` for how they change.
 class NeuColors {
-  static const surface = Color(0xFF131313);
-  static const surfaceDim = Color(0xFF131313);
-  static const surfaceBright = Color(0xFF393939);
-  static const surfaceContainerLowest = Color(0xFF0e0e0e);
-  static const surfaceContainerLow = Color(0xFF1c1b1b);
-  static const surfaceContainer = Color(0xFF201f1f);
-  static const surfaceContainerHigh = Color(0xFF2a2a2a);
-  static const surfaceContainerHighest = Color(0xFF353534);
-  static const surfaceVariant = Color(0xFF353534);
-  static const onSurface = Color(0xFFe5e2e1);
-  static const onSurfaceVariant = Color(0xFFc1c6d7);
-  static const onBackground = Color(0xFFe5e2e1);
-  static const background = Color(0xFF131313);
-  static const primary = Color(0xFFadc6ff);
-  static const onPrimary = Color(0xFF002e69);
-  static const primaryContainer = Color(0xFF4b8eff);
-  static const onPrimaryContainer = Color(0xFF00285c);
-  static const inversePrimary = Color(0xFF005bc1);
-  static const secondary = Color(0xFFc2c1ff);
-  static const onSecondary = Color(0xFF1800a7);
-  static const secondaryContainer = Color(0xFF3630bf);
-  static const onSecondaryContainer = Color(0xFFb1b1ff);
-  static const tertiary = Color(0xFFffb595);
-  static const onTertiary = Color(0xFF571e00);
-  static const tertiaryContainer = Color(0xFFef6719);
-  static const onTertiaryContainer = Color(0xFF4c1a00);
-  static const error = Color(0xFFffb4ab);
-  static const onError = Color(0xFF690005);
-  static const errorContainer = Color(0xFF93000a);
-  static const onErrorContainer = Color(0xFFffdad6);
-  static const outline = Color(0xFF8b90a0);
-  static const outlineVariant = Color(0xFF414755);
-  static const inverseSurface = Color(0xFFe5e2e1);
-  static const inverseOnSurface = Color(0xFF313030);
-  static const shadowDark = Color(0xFF0a0a0a);
-  static const shadowLight = Color(0xFF1c1c1c);
+  static bool isLight = false;
+
+  /// For text on colors that are the same in both themes.
+  static const darkInk = Color(0xFF131313);
+  static const lightInk = Color(0xFFe5e2e1);
+
+  static Color get surface =>
+      isLight ? const Color(0xFFECEDF1) : const Color(0xFF131313);
+  static Color get surfaceDim =>
+      isLight ? const Color(0xFFD5D8DF) : const Color(0xFF131313);
+  static Color get surfaceBright =>
+      isLight ? const Color(0xFFF8F9FB) : const Color(0xFF393939);
+  static Color get surfaceContainerLowest =>
+      isLight ? const Color(0xFFE2E4E9) : const Color(0xFF0e0e0e);
+  static Color get surfaceContainerLow =>
+      isLight ? const Color(0xFFF2F3F6) : const Color(0xFF1c1b1b);
+  static Color get surfaceContainer =>
+      isLight ? const Color(0xFFE6E7EC) : const Color(0xFF201f1f);
+  static Color get surfaceContainerHigh =>
+      isLight ? const Color(0xFFDFE1E7) : const Color(0xFF2a2a2a);
+  static Color get surfaceContainerHighest =>
+      isLight ? const Color(0xFFD5D8DF) : const Color(0xFF353534);
+  static Color get surfaceVariant =>
+      isLight ? const Color(0xFFD5D8DF) : const Color(0xFF353534);
+  static Color get onSurface =>
+      isLight ? const Color(0xFF1B1C20) : const Color(0xFFe5e2e1);
+  static Color get onSurfaceVariant =>
+      isLight ? const Color(0xFF44474F) : const Color(0xFFc1c6d7);
+  static Color get onBackground =>
+      isLight ? const Color(0xFF1B1C20) : const Color(0xFFe5e2e1);
+  static Color get background =>
+      isLight ? const Color(0xFFECEDF1) : const Color(0xFF131313);
+  static Color get primary =>
+      isLight ? const Color(0xFF1F57B8) : const Color(0xFFadc6ff);
+  static Color get onPrimary =>
+      isLight ? const Color(0xFFFFFFFF) : const Color(0xFF002e69);
+  static Color get primaryContainer =>
+      isLight ? const Color(0xFF4B8EFF) : const Color(0xFF4b8eff);
+  static Color get onPrimaryContainer =>
+      isLight ? const Color(0xFF00285C) : const Color(0xFF00285c);
+  static Color get inversePrimary =>
+      isLight ? const Color(0xFFADC6FF) : const Color(0xFF005bc1);
+  static Color get secondary =>
+      isLight ? const Color(0xFF4F4DB8) : const Color(0xFFc2c1ff);
+  static Color get onSecondary =>
+      isLight ? const Color(0xFFFFFFFF) : const Color(0xFF1800a7);
+  static Color get secondaryContainer =>
+      isLight ? const Color(0xFFDAD9FF) : const Color(0xFF3630bf);
+  static Color get onSecondaryContainer =>
+      isLight ? const Color(0xFF1C1A70) : const Color(0xFFb1b1ff);
+  static Color get tertiary =>
+      isLight ? const Color(0xFF9A3B06) : const Color(0xFFffb595);
+  static Color get onTertiary =>
+      isLight ? const Color(0xFFFFFFFF) : const Color(0xFF571e00);
+  static Color get tertiaryContainer =>
+      isLight ? const Color(0xFFEF6719) : const Color(0xFFef6719);
+  static Color get onTertiaryContainer =>
+      isLight ? const Color(0xFF4C1A00) : const Color(0xFF4c1a00);
+  static Color get error =>
+      isLight ? const Color(0xFFB3161A) : const Color(0xFFffb4ab);
+  static Color get onError =>
+      isLight ? const Color(0xFFFFFFFF) : const Color(0xFF690005);
+  static Color get errorContainer =>
+      isLight ? const Color(0xFFFFDAD6) : const Color(0xFF93000a);
+  static Color get onErrorContainer =>
+      isLight ? const Color(0xFF7A0008) : const Color(0xFFffdad6);
+  static Color get outline =>
+      isLight ? const Color(0xFF5C606B) : const Color(0xFF8b90a0);
+  static Color get outlineVariant =>
+      isLight ? const Color(0xFFC3C6D0) : const Color(0xFF414755);
+  static Color get inverseSurface =>
+      isLight ? const Color(0xFF303034) : const Color(0xFFe5e2e1);
+  static Color get inverseOnSurface =>
+      isLight ? const Color(0xFFF0F0F4) : const Color(0xFF313030);
+  static Color get shadowDark =>
+      isLight ? const Color(0xFFC5C8D0) : const Color(0xFF0a0a0a);
+  static Color get shadowLight =>
+      isLight ? const Color(0xFFFFFFFF) : const Color(0xFF1c1c1c);
 
   /// Lighter than the background, so the edge of a card can be seen.
-  static const card = Color(0xFF222222);
-  static const cardEdge = Color(0x12FFFFFF);
+  static Color get card =>
+      isLight ? const Color(0xFFF8F9FB) : const Color(0xFF222222);
+  static Color get cardEdge =>
+      isLight ? const Color(0x12000000) : const Color(0x12FFFFFF);
 }
+
+/// What can be read on [background], whatever the theme.
+Color inkOn(Color background) => background.computeLuminance() > 0.35
+    ? NeuColors.darkInk
+    : NeuColors.lightInk;
 
 class NeuShadows {
   static List<BoxShadow> extruded({double spread = 4, double blur = 10}) => [
@@ -170,14 +222,31 @@ class AppTextStyles {
       );
 }
 
+/// The phone's own bars in the color [behind] them, with icons that can be seen
+/// on it. In a browser it is the color of the address bar.
+SystemUiOverlayStyle systemBars(Color behind) {
+  final light = behind.computeLuminance() > 0.5;
+  final icons = light ? Brightness.dark : Brightness.light;
+  return SystemUiOverlayStyle(
+    statusBarColor: behind,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: light ? Brightness.light : Brightness.dark,
+    systemNavigationBarColor: behind,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
+
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get dark => ThemeData(
+  static ThemeData get current => ThemeData(
         useMaterial3: true,
-        brightness: Brightness.dark,
+        brightness: NeuColors.isLight ? Brightness.light : Brightness.dark,
         scaffoldBackgroundColor: NeuColors.background,
-        colorScheme: const ColorScheme.dark(
+        colorScheme: (NeuColors.isLight
+                ? const ColorScheme.light()
+                : const ColorScheme.dark())
+            .copyWith(
           primary: NeuColors.primary,
           onPrimary: NeuColors.onPrimary,
           primaryContainer: NeuColors.primaryContainer,
@@ -209,7 +278,8 @@ class AppTheme {
           surfaceContainerHighest: NeuColors.surfaceContainerHighest,
         ),
         fontFamily: _font,
-        textTheme: ThemeData.dark().textTheme.apply(fontFamily: _font).copyWith(
+        textTheme: (NeuColors.isLight ? ThemeData.light() : ThemeData.dark())
+            .textTheme.apply(fontFamily: _font).copyWith(
           displayLarge: AppTextStyles.display.copyWith(color: NeuColors.onSurface),
           headlineLarge: AppTextStyles.headlineLg.copyWith(color: NeuColors.onSurface),
           headlineMedium: AppTextStyles.headlineMd.copyWith(color: NeuColors.onSurface),
@@ -223,9 +293,9 @@ class AppTheme {
           elevation: 0,
           scrolledUnderElevation: 0,
           titleTextStyle: AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
-          iconTheme: const IconThemeData(color: NeuColors.onSurface),
+          iconTheme: IconThemeData(color: NeuColors.onSurface),
         ),
-        iconTheme: const IconThemeData(color: NeuColors.onSurfaceVariant),
+        iconTheme: IconThemeData(color: NeuColors.onSurfaceVariant),
         // Dialogs look like the main button and the quiet ones beside it.
         filledButtonTheme: FilledButtonThemeData(
           style: filledStyle(NeuColors.primary, NeuColors.onPrimary).copyWith(
@@ -294,7 +364,7 @@ ButtonStyle filledStyle(Color background, Color foreground) =>
                 : background,
             shape: StadiumBorder(
               side: states.contains(WidgetState.focused)
-                  ? const BorderSide(color: NeuColors.onSurface, width: 2)
+                  ? BorderSide(color: NeuColors.onSurface, width: 2)
                   : BorderSide.none,
             ),
           ),

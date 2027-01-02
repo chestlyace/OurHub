@@ -36,7 +36,7 @@ class NotificationsSection extends ConsumerWidget {
     final settings = ref.watch(chatNotificationsProvider);
     final change = ref.read(chatNotificationsProvider.notifier);
     final partner = ref.watch(currentPartnerProvider)?.name;
-    return SettingsGroup(title: 'Notifications', rows: [
+    return SettingsGroup(rows: [
       if (push != PushStatus.hidden)
         SwitchRow(
           title: 'Notifications on this device',

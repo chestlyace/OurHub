@@ -12,12 +12,12 @@ import '../domain/calendar_event.dart';
 ({String? name, Color color}) creatorOf(WidgetRef ref, CalendarEvent event) {
   final me = ref.watch(currentUserProvider);
   if (me?.id == event.createdBy) {
-    return (name: 'you', color: favoriteColor(me?.favoriteColor));
+    return (name: 'you', color: favoriteInk(me?.favoriteColor));
   }
   final partner = ref.watch(currentPartnerProvider);
   return partner?.id == event.createdBy
-      ? (name: partner?.name, color: favoriteColor(partner?.favoriteColor))
-      : (name: null, color: favoriteColor(null));
+      ? (name: partner?.name, color: favoriteInk(partner?.favoriteColor))
+      : (name: null, color: favoriteInk(null));
 }
 
 class CreatorDot extends StatelessWidget {
@@ -104,7 +104,7 @@ class EventCard extends ConsumerWidget {
                 Row(
                   children: [
                     if (event.isMajor)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(right: 4),
                         child: Icon(Icons.star_rounded,
                             size: 18,
@@ -175,7 +175,7 @@ class ComingUpCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.star_rounded,
+                Icon(Icons.star_rounded,
                     size: 18, color: NeuColors.tertiary),
                 const SizedBox(width: 6),
                 Expanded(child: Text('Coming up', style: quiet)),

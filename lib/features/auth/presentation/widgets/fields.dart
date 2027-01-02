@@ -63,7 +63,7 @@ const _noBorder = OutlineInputBorder(
 InputDecoration fieldDecoration(String label, {String? help, Widget? suffix}) =>
     InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: NeuColors.onSurfaceVariant),
+      labelStyle: TextStyle(color: NeuColors.onSurfaceVariant),
       helperText: help,
       helperMaxLines: 3,
       helperStyle:
@@ -72,7 +72,7 @@ InputDecoration fieldDecoration(String label, {String? help, Widget? suffix}) =>
       fillColor: NeuColors.surfaceContainer,
       border: _noBorder,
       focusedBorder: _noBorder.copyWith(
-          borderSide: const BorderSide(color: NeuColors.primary, width: 2)),
+          borderSide: BorderSide(color: NeuColors.primary, width: 2)),
       counterText: '',
       suffixIcon: suffix,
     );

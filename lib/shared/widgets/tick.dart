@@ -58,7 +58,7 @@ class _TickPainter extends CustomPainter {
         measured.extractPath(0, measured.length * progress),
         line
           ..strokeWidth = size.width / 10
-          ..color = NeuColors.background);
+          ..color = inkOn(color));
   }
 
   @override

@@ -95,7 +95,7 @@ void main() {
     addTearDown(container.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(theme: AppTheme.dark, home: const HomeShell()),
+      child: MaterialApp(theme: AppTheme.current, home: const HomeShell()),
     ));
     await settle(tester);
     realtime.open();
@@ -449,7 +449,7 @@ void main() {
       Future<void> show(Widget home) async {
         await tester.pumpWidget(UncontrolledProviderScope(
           container: container,
-          child: MaterialApp(theme: AppTheme.dark, home: home),
+          child: MaterialApp(theme: AppTheme.current, home: home),
         ));
         await settle(tester);
       }

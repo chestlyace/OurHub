@@ -9,6 +9,7 @@ enum LiveArea {
   reading,
   couple,
   question,
+  wallpaper,
 
   /// The connection was lost for a while, so anything may have.
   everything,

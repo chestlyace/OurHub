@@ -21,6 +21,7 @@ from models import (
     UserResponse,
     VerifyPinRequest,
 )
+from wallpapers.store import seed
 
 couples_router = APIRouter(prefix="/couples", tags=["couples"])
 
@@ -85,6 +86,7 @@ async def create_couple(
             body.timezone,
         )
         await _add_member(db, couple_row["id"], user_id, body.name, "owner")
+        await seed(db, couple_row["id"])
     return _row_to_couple_response(couple_row)
 
 

@@ -4,6 +4,7 @@ from fastapi import BackgroundTasks
 from auth.security import random_code
 from journal import media
 from notes.cleanup import photos_of_couple
+from wallpapers import store as wallpapers
 
 INVITE_CODE_LENGTH = 6
 
@@ -40,7 +41,9 @@ async def leave(db: asyncpg.Connection, background: BackgroundTasks, user_id: in
             couple_id,
         )
         background.add_task(media.delete_files_of, entries)
-        background.add_task(media.delete_photos, await photos_of_couple(db, couple_id))
+        photos = await photos_of_couple(db, couple_id)
+        photos += await wallpapers.photos_of_couple(db, couple_id)
+        background.add_task(media.delete_photos, photos)
         await db.execute("DELETE FROM couples WHERE id = $1", couple_id)
     else:
         # The person who left has seen the old code.

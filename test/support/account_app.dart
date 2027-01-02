@@ -193,7 +193,7 @@ Future<AccountApp> pumpScreen(
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
     child: MaterialApp.router(
-      theme: AppTheme.dark,
+      theme: AppTheme.current,
       routerConfig: router,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(

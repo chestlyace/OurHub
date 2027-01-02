@@ -204,7 +204,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.favorite,
                       size: 16,
                       color: NeuColors.tertiary,
@@ -558,7 +558,7 @@ class _Card extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        const Icon(Icons.chevron_right, color: NeuColors.onSurfaceVariant),
+        Icon(Icons.chevron_right, color: NeuColors.onSurfaceVariant),
       ],
     );
     const padding = EdgeInsets.symmetric(horizontal: 20, vertical: 16);

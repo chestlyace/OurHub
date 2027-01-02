@@ -55,7 +55,7 @@ class _ReflectionsPlansScreenState extends State<ReflectionsPlansScreen> {
                     NeuCard(
                       borderRadius: 12,
                       padding: const EdgeInsets.all(8),
-                      child: const Icon(Icons.person, color: NeuColors.onSurfaceVariant, size: 24),
+                      child: Icon(Icons.person, color: NeuColors.onSurfaceVariant, size: 24),
                     ),
                     const SizedBox(width: 12),
                     Text(
@@ -239,7 +239,7 @@ class _ReflectionsPlansScreenState extends State<ReflectionsPlansScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
+              Icon(Icons.add, size: 14, color: NeuColors.onSurfaceVariant),
               const SizedBox(width: 4),
               Text(
                 'Add Intention',

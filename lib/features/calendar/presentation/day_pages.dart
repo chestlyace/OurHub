@@ -280,7 +280,7 @@ class _Day extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (major > 0)
-                  const Icon(Icons.star_rounded,
+                  Icon(Icons.star_rounded,
                       size: 12, color: NeuColors.tertiary),
                 for (final color in colors)
                   Padding(

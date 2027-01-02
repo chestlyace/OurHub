@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 
 /// For the button in a dialog that can't be undone.
-final dangerousStyle =
+ButtonStyle get dangerousStyle =>
     filledStyle(NeuColors.errorContainer, NeuColors.onErrorContainer);
 
 /// Whether the user agrees.

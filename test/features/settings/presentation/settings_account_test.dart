@@ -10,6 +10,7 @@ import 'package:ourhub/core/services/push_browser.dart';
 import 'package:ourhub/core/services/push_reminders.dart';
 import 'package:ourhub/features/auth/data/biometrics.dart';
 import 'package:ourhub/features/journal/data/chat_providers.dart';
+import 'package:ourhub/features/settings/presentation/settings_category.dart';
 import 'package:ourhub/features/settings/presentation/settings_screen.dart';
 import 'package:ourhub/features/settings/presentation/widgets/settings_group.dart';
 import 'package:ourhub/routing/app_lock.dart';
@@ -45,9 +46,11 @@ void main() {
     finger = FakeBiometrics();
   });
 
-  Future<AccountApp> open(WidgetTester tester) => pumpScreen(
+  Future<AccountApp> open(WidgetTester tester,
+          [SettingsCategory? category]) =>
+      pumpScreen(
         tester,
-        const SettingsScreen(),
+        SettingsScreen(category: category),
         server: server,
         biometrics: finger,
         overrides: [
@@ -69,7 +72,7 @@ void main() {
 
   group('the PIN', () {
     Future<void> change(WidgetTester tester, String repeat) async {
-      await open(tester);
+      await open(tester, SettingsCategory.security);
       await tapOn(tester, find.text('Change PIN'));
       await fill(tester, {
         'Current PIN': '1234',
@@ -104,7 +107,7 @@ void main() {
 
     testWidgets('can be replaced with the password', (tester) async {
       server.answers['PUT /couples/me/pin/reset'] = (204, null);
-      await open(tester);
+      await open(tester, SettingsCategory.security);
       await tapOn(tester, find.text('Change PIN'));
       await tapOn(tester, find.text('Forgot the PIN?'));
       await fill(tester, {
@@ -120,7 +123,7 @@ void main() {
 
   group('the password', () {
     Future<AccountApp> change(WidgetTester tester) async {
-      final app = await open(tester);
+      final app = await open(tester, SettingsCategory.security);
       await tapOn(tester, find.text('Change password'));
       await fill(tester,
           {'Current password': 'secret', 'New password': 'long enough'});
@@ -192,7 +195,7 @@ void main() {
     bool isOn(WidgetTester tester) => tester.widget<SwitchRow>(row()).value;
 
     testWidgets('is turned on only by passing, after the PIN', (tester) async {
-      final app = await open(tester);
+      final app = await open(tester, SettingsCategory.security);
       await tapOn(tester, row());
       expect(finger.asked, 0);
       expect(find.textContaining('with your PIN once'), findsOneWidget);
@@ -215,14 +218,14 @@ void main() {
 
     testWidgets('is hidden where there is none', (tester) async {
       finger = FakeBiometrics(present: false);
-      await open(tester);
+      await open(tester, SettingsCategory.security);
       expect(row(), findsNothing);
     });
   });
 
   testWidgets('the time until it locks can be chosen and is kept',
       (tester) async {
-    final app = await open(tester);
+    final app = await open(tester, SettingsCategory.security);
     expect(find.text('2 minutes'), findsOneWidget);
     await tapOn(tester, find.text('Lock after'));
     await tapOn(tester, find.text('Immediately'));
@@ -239,7 +242,7 @@ void main() {
         {'title': 'Lagos'}
       ]
     });
-    final app = await open(tester);
+    final app = await open(tester, SettingsCategory.account);
     await tapOn(tester, find.text('Download your data'));
     final shared = app.shared.single;
     expect(shared.fileNameOverrides, ['twofold-data.json']);
@@ -269,6 +272,7 @@ void main() {
       (tester) async {
     final app = await open(tester);
     final store = app.container.read(chatStoreProvider);
+    await store.claim('7:1');
     for (final id in ['one', 'two']) {
       await store.addDraft({
         'client_id': id,
@@ -289,7 +293,7 @@ void main() {
 
   testWidgets('leaving says what stays, and forgets it here', (tester) async {
     server.answers['DELETE /couples/me'] = (204, null);
-    final app = await open(tester);
+    final app = await open(tester, SettingsCategory.account);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('saved:7/calendar', '{}');
     app.container.read(appLockProvider).unlock();
@@ -304,7 +308,7 @@ void main() {
 
   group('deleting the account', () {
     Future<AccountApp> delete(WidgetTester tester) async {
-      final app = await open(tester);
+      final app = await open(tester, SettingsCategory.account);
       await tapOn(tester, find.text('Delete account'));
       expect(find.textContaining('“Deleted user”'), findsOneWidget);
       await fill(tester, {'Your password': 'secret'});
@@ -331,7 +335,7 @@ void main() {
     testWidgets('says that everything goes when nobody else is there',
         (tester) async {
       server.answers['GET /couples/me'] = (200, coupleJson(partner: null));
-      await open(tester);
+      await open(tester, SettingsCategory.account);
       await tapOn(tester, find.text('Delete account'));
       expect(
           find.text(

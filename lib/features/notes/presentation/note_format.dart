@@ -58,7 +58,7 @@ class Pair {
   /// "You", the partner's name, or null for nobody.
   String? nameOf(int? id) => id != null && id == me?.id ? 'You' : byId(id)?.name;
 
-  Color colorOf(int? id) => favoriteColor(byId(id)?.favoriteColor);
+  Color colorOf(int? id) => favoriteInk(byId(id)?.favoriteColor);
 }
 
 final pairProvider = Provider<Pair>((ref) =>

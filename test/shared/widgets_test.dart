@@ -83,7 +83,7 @@ void main() {
       IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
     ]) {
       await tester.pumpWidget(MaterialApp(
-          theme: AppTheme.dark, home: Scaffold(body: Center(child: button))));
+          theme: AppTheme.current, home: Scaffold(body: Center(child: button))));
       await tester.pumpAndSettle();
       final finger =
           await tester.startGesture(tester.getCenter(find.byWidget(button)));
@@ -98,7 +98,7 @@ void main() {
 
   testWidgets('no page takes longer than 300 ms to open', (tester) async {
     for (final platform in TargetPlatform.values) {
-      final builder = AppTheme.dark.pageTransitionsTheme.builders[platform];
+      final builder = AppTheme.current.pageTransitionsTheme.builders[platform];
       if (platform == TargetPlatform.fuchsia) continue;
       for (final time in [
         builder!.transitionDuration,

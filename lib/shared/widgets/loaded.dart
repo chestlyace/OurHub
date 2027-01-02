@@ -231,7 +231,7 @@ class AddButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.add, size: 18, color: NeuColors.primary),
+            Icon(Icons.add, size: 18, color: NeuColors.primary),
             const SizedBox(width: 4),
             Text(
               label,

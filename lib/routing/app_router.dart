@@ -9,9 +9,12 @@ import '../features/couples/presentation/pin_lock_screen.dart';
 import '../features/journal/presentation/long_entry_screen.dart';
 import '../features/notes/presentation/notes_screen.dart';
 import '../features/prayer/presentation/reflections_plans_screen.dart';
+import '../features/settings/presentation/settings_category.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/today/presentation/memories_screen.dart';
 import '../features/today/presentation/questions_screen.dart';
+import '../features/wallpapers/presentation/wallpaper_gallery_screen.dart';
+import '../features/wallpapers/presentation/wallpaper_preview_screen.dart';
 import '../app.dart';
 import 'app_lock.dart';
 
@@ -59,6 +62,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/theme/wallpaper',
+        builder: (context, state) => const WallpaperGalleryScreen(),
+      ),
+      GoRoute(
+        path: '/settings/theme/wallpaper/:id',
+        builder: (context, state) => WallpaperPreviewScreen(
+            id: int.tryParse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/settings/:category',
+        builder: (context, state) => SettingsScreen(
+            category: SettingsCategory.named(state.pathParameters['category'])),
       ),
       GoRoute(
         path: '/questions',

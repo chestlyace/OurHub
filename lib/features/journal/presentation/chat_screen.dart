@@ -12,6 +12,7 @@ import '../../../shared/theme/motion.dart';
 import '../../../shared/widgets/confirm.dart';
 import '../../../shared/widgets/glass_nav_bar.dart';
 import '../../../shared/widgets/neu_button.dart';
+import '../../../shared/widgets/neu_card.dart';
 import '../data/chat_background.dart';
 import '../data/chat_providers.dart';
 import '../data/chat_sync.dart';
@@ -41,7 +42,6 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
-  static const _columnWidth = 720.0;
   static const _panelWidth = 320.0;
   static const _panelFrom = 1100.0;
 
@@ -258,24 +258,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           onStreak: panelBeside ? null : _openStreak,
         ),
         Expanded(
-          child: switch (sync) {
-            AsyncData(:final value?) => MessageList(
-                key: _list,
-                sync: value,
-                builder: (message, highlighted) => MessageTile(
-                  message: message,
-                  myId: value.myId,
-                  highlighted: highlighted,
-                  onAction: (action) => _act(message, action),
-                  onQuoteTap: () => _showMessage(message.replyToId!),
-                ),
-              ),
-            AsyncError(:final error) => _StoreError(
-                error: error,
-                onRetry: () => ref.invalidate(chatSyncProvider),
-              ),
-            _ => const SkeletonBubbles(),
-          },
+          child: _Column(
+            child: SizedBox.expand(
+              child: switch (sync) {
+                AsyncData(:final value?) => MessageList(
+                    key: _list,
+                    sync: value,
+                    builder: (message, highlighted) => MessageTile(
+                      message: message,
+                      myId: value.myId,
+                      highlighted: highlighted,
+                      onAction: (action) => _act(message, action),
+                      onQuoteTap: () => _showMessage(message.replyToId!),
+                    ),
+                  ),
+                AsyncError(:final error) => _StoreError(
+                    error: error,
+                    onRetry: () => ref.invalidate(chatSyncProvider),
+                  ),
+                _ => const SkeletonBubbles(),
+              },
+            ),
+          ),
         ),
         _buildComposer(width < wideWindow),
       ],
@@ -286,31 +290,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _composer.currentState?.closePanel();
       },
+      // Only the messages are on the wallpaper.
       child: Material(
-        color: NeuColors.background,
-        child: SafeArea(
-          bottom: false,
-          child: Row(
-            children: [
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _columnWidth),
-                    child: conversation,
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            ColoredBox(
+              color: NeuColors.background,
+              child: SizedBox(
+                width: double.infinity,
+                height: MediaQuery.paddingOf(context).top,
+              ),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: SafeArea(
+                  bottom: false,
+                  child: Row(
+                    children: [
+                      Expanded(child: conversation),
+                      if (panelBeside)
+                        SizedBox(
+                          width: _panelWidth,
+                          child: Material(
+                            color: NeuColors.background,
+                            shape: Border(
+                                left: BorderSide(
+                                    color: NeuColors.surfaceContainer)),
+                            child: ChatPanel(
+                                onDay: _showDay, onPhoto: _showMessage),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              if (panelBeside)
-                Container(
-                  width: _panelWidth,
-                  decoration: const BoxDecoration(
-                    border: Border(
-                        left: BorderSide(color: NeuColors.surfaceContainer)),
-                  ),
-                  child: ChatPanel(onDay: _showDay, onPhoto: _showMessage),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -323,26 +341,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final bar = phone && !ref.watch(composerPanelOpenProvider)
         ? GlassNavBar.height + 12 - widget.keyboardHeight
         : 12.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          14, 8, 14, media.padding.bottom + bar.clamp(12, double.infinity)),
-      child: Composer(
-        key: _composer,
-        replyTo: _replyTo,
-        editing: _editing,
-        onSend: _send,
-        onEdit: (text) {
-          final message = _editing!;
-          _clearContext();
-          _sync?.edit(message, text);
-        },
-        onLongEntry: () => context.push('/journal/new'),
-        onPanelChanged: (open) =>
-            ref.read(composerPanelOpenProvider.notifier).state = open,
-        onCancelContext: _clearContext,
+    return Material(
+      color: NeuColors.background,
+      child: _Column(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              14, 8, 14, media.padding.bottom + bar.clamp(12, double.infinity)),
+          child: Composer(
+            key: _composer,
+            replyTo: _replyTo,
+            editing: _editing,
+            onSend: _send,
+            onEdit: (text) {
+              final message = _editing!;
+              _clearContext();
+              _sync?.edit(message, text);
+            },
+            onLongEntry: () => context.push('/journal/new'),
+            onPanelChanged: (open) =>
+                ref.read(composerPanelOpenProvider.notifier).state = open,
+            onCancelContext: _clearContext,
+          ),
+        ),
       ),
     );
   }
+}
+
+/// As wide as reads well, in the middle of what there is.
+class _Column extends StatelessWidget {
+  const _Column({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: child,
+        ),
+      );
 }
 
 class _Header extends ConsumerWidget {
@@ -358,76 +397,80 @@ class _Header extends ConsumerWidget {
     final partner = ref.watch(currentPartnerProvider);
     final color = favoriteColor(partner?.favoriteColor);
     final streak = ref.watch(journalStreakProvider).valueOrNull;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: NeuColors.surfaceContainer)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: color,
-            child: partner == null
-                ? const Icon(Icons.favorite, color: NeuColors.background)
-                : Text(
-                    partner.name.characters.first.toUpperCase(),
-                    style: AppTextStyles.headlineSm
-                        .copyWith(color: NeuColors.background),
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  partner?.name ?? 'Your journal',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.headlineSm
-                      .copyWith(color: NeuColors.onSurface),
-                ),
-                _Status(hasPartner: partner != null),
-              ],
-            ),
-          ),
-          if (onStreak case final open?) ...[
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              label: 'Streak, photos and dates',
-              child: NeuPillButton(
-                onTap: open,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.local_fire_department,
-                        size: 18, color: NeuColors.tertiary),
-                    if (streak != null) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        '${streak.currentStreak}',
-                        style: AppTextStyles.bodyMd.copyWith(
-                          color: NeuColors.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
+    return Material(
+      color: NeuColors.background,
+      shape: Border(
+          bottom: BorderSide(color: NeuColors.surfaceContainer)),
+      child: _Column(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: color,
+                child: partner == null
+                    ? Icon(Icons.favorite, color: inkOn(color))
+                    : Text(
+                        partner.name.characters.first.toUpperCase(),
+                        style: AppTextStyles.headlineSm
+                            .copyWith(color: inkOn(color)),
                       ),
-                    ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      partner?.name ?? 'Your journal',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.headlineSm
+                          .copyWith(color: NeuColors.onSurface),
+                    ),
+                    _Status(hasPartner: partner != null),
                   ],
                 ),
               ),
-            ),
-          ],
-          const SizedBox(width: 4),
-          IconButton(
-            onPressed: onSearch,
-            tooltip: 'Search',
-            icon: const Icon(Icons.search),
+              if (onStreak case final open?) ...[
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  label: 'Streak, photos and dates',
+                  child: NeuPillButton(
+                    onTap: open,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.local_fire_department,
+                            size: 18, color: NeuColors.tertiary),
+                        if (streak != null) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            '${streak.currentStreak}',
+                            style: AppTextStyles.bodyMd.copyWith(
+                              color: NeuColors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: onSearch,
+                tooltip: 'Search',
+                icon: const Icon(Icons.search),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -481,13 +524,16 @@ class _StoreError extends StatelessWidget {
   Widget build(BuildContext context) {
     debugPrint('Could not open the chat store: $error');
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('Could not open the journal on this device.'),
-          const SizedBox(height: 12),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
+      child: NeuCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Could not open the journal on this device.'),
+            const SizedBox(height: 12),
+            TextButton(onPressed: onRetry, child: const Text('Try again')),
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The app is always dark, so there is no other version for the night. -->
+    <!-- It is dark until Flutter knows which theme was chosen. -->
     <color name="background">#131313</color>
 
     <!-- Shown until Flutter draws its first frame. AppCompat is for the

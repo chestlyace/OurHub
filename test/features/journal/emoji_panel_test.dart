@@ -22,7 +22,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.dark,
+      theme: AppTheme.current,
       home: Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,

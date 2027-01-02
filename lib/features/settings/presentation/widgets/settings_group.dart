@@ -9,9 +9,9 @@ import '../../../../shared/widgets/pressable.dart';
 
 /// Settings that belong together, with lines between them.
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({super.key, required this.title, required this.rows});
+  const SettingsGroup({super.key, this.title, required this.rows});
 
-  final String title;
+  final String? title;
   final List<Widget> rows;
 
   @override
@@ -21,8 +21,10 @@ class SettingsGroup extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle(title),
-          const SizedBox(height: 4),
+          if (title case final title?) ...[
+            SectionTitle(title),
+            const SizedBox(height: 4),
+          ],
           NeuCard(
             borderRadius: 24,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -43,24 +45,33 @@ class SettingsGroup extends StatelessWidget {
 }
 
 class _RowText extends StatelessWidget {
-  const _RowText(this.title, this.about, {this.trailing});
+  const _RowText(this.title, this.about,
+      {this.trailing, this.icon, this.color});
 
   final String title;
   final String? about;
   final Widget? trailing;
+  final IconData? icon;
+
+  /// Of the title and icon, instead of the usual ones.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
+            if (icon != null) ...[
+              Icon(icon, color: color ?? NeuColors.onSurfaceVariant),
+              const SizedBox(width: 16),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
                       style: AppTextStyles.bodyLg
-                          .copyWith(color: NeuColors.onSurface)),
+                          .copyWith(color: color ?? NeuColors.onSurface)),
                   if (about != null) ...[
                     const SizedBox(height: 2),
                     Text(about!,
@@ -83,19 +94,28 @@ class SettingsRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.about,
+    this.icon,
+    this.selected,
   });
 
   final String title;
   final String? about;
   final VoidCallback? onTap;
+  final IconData? icon;
+
+  /// Whether what it opens is shown beside it.
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
+        selected: selected,
         child: _RowText(
           title,
           about,
-          trailing: const Icon(Icons.chevron_right,
+          icon: icon,
+          color: selected == true ? NeuColors.primary : null,
+          trailing: Icon(Icons.chevron_right,
               color: NeuColors.onSurfaceVariant),
         ),
       );
@@ -149,4 +169,31 @@ class SwitchRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One of several that exclude each other.
+class ChoiceRow extends StatelessWidget {
+  const ChoiceRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        selected: selected,
+        onTap: onTap,
+        child: _RowText(
+          title,
+          null,
+          trailing: selected
+              ? Icon(Icons.check, color: NeuColors.primary)
+              : null,
+        ),
+      );
 }

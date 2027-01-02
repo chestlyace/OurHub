@@ -9,6 +9,7 @@ from notes import delta
 from prayer.router import fetch_points
 from questions.router import fetch_answered
 from reading.router import fetch_chapters, fetch_plans
+from wallpapers.store import fetch_wallpapers
 
 _BOXES = {"checked": "[x] ", "unchecked": "[ ] ", "bullet": "- ", "ordered": "- "}
 
@@ -117,6 +118,7 @@ async def _couple(db: asyncpg.Connection, couple_id: int, user_id: int) -> dict:
             }
             for plan in await fetch_plans(db, couple_id, user_id)
         ],
+        "wallpapers": [p.ref for p in (await fetch_wallpapers(db, couple_id)).pictures],
         # Like in the app, without what the partner wrote on days this person didn't answer.
         "questions": await fetch_answered(db, couple_id, user_id, date.max),
     }

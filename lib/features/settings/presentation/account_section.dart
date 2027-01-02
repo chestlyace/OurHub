@@ -17,6 +17,20 @@ import '../../../shared/widgets/confirm.dart';
 import 'password_dialogs.dart';
 import 'widgets/settings_group.dart';
 
+class LogOutButton extends ConsumerWidget {
+  const LogOutButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => NeuPillButton(
+        onTap: () => logOut(context, ref),
+        child: Text(
+          'Log out',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface),
+        ),
+      );
+}
+
 /// Taking the data along, and the ways out.
 class AccountSection extends ConsumerStatefulWidget {
   const AccountSection({super.key, required this.partner});
@@ -107,15 +121,6 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
             onTap: _downloading ? null : _download,
           ),
         ]),
-        NeuPillButton(
-          onTap: () => logOut(context, ref),
-          child: Text(
-            'Log out',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyLg.copyWith(color: NeuColors.onSurface),
-          ),
-        ),
-        const SizedBox(height: 24),
         TextButton(
           style: quiet,
           onPressed: _leave,

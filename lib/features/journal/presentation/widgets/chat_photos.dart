@@ -59,7 +59,7 @@ class _ChatPhotoState extends ConsumerState<ChatPhoto> {
           semanticLabel: 'Photo',
           errorBuilder: (_, _, _) {
             _failed = true;
-            return const Center(
+            return Center(
               child: Icon(Icons.refresh,
                   color: NeuColors.onSurfaceVariant,
                   semanticLabel: 'Load the photo again'),

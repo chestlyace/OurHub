@@ -6,6 +6,7 @@ import 'package:ourhub/core/network/api_client_provider.dart';
 import 'package:ourhub/core/services/push_browser.dart';
 import 'package:ourhub/core/services/push_reminders.dart';
 import 'package:ourhub/core/services/reminder_service.dart';
+import 'package:ourhub/features/settings/presentation/settings_category.dart';
 import 'package:ourhub/features/settings/presentation/settings_screen.dart';
 import 'package:ourhub/features/settings/presentation/widgets/settings_group.dart';
 import 'package:ourhub/shared/widgets/neu_toggle.dart';
@@ -50,7 +51,7 @@ void main() {
 
   Future<void> pump(WidgetTester tester, PushStatus status) => pumpScreen(
         tester,
-        const SettingsScreen(),
+        const SettingsScreen(category: SettingsCategory.notifications),
         server: server,
         overrides: <Override>[
           reminderServiceProvider.overrideWithValue(reminders),

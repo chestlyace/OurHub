@@ -73,6 +73,8 @@ async def clean_tables(db: asyncpg.Connection):
     await db.execute("DELETE FROM goal_tasks")
     await db.execute("DELETE FROM goals")
     await db.execute("DELETE FROM calendar_events")
+    await db.execute("DELETE FROM couple_wallpaper")
+    await db.execute("DELETE FROM wallpapers")
     await db.execute("DELETE FROM couple_members")
     await db.execute("DELETE FROM couples")
     await db.execute("DELETE FROM users")

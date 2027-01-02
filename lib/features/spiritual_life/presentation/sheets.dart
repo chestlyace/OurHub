@@ -130,7 +130,7 @@ class ItemMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: 'Options for $name',
-        icon: const Icon(Icons.more_horiz, color: NeuColors.onSurface),
+        icon: Icon(Icons.more_horiz, color: NeuColors.onSurface),
         onPressed: () => showSheet(
           context,
           SheetBody(
@@ -156,13 +156,13 @@ class _MenuItem extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.onTap,
-    this.color = NeuColors.onSurface,
+    this.color,
   });
 
   final IconData icon;
   final String text;
   final VoidCallback onTap;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -172,11 +172,12 @@ class _MenuItem extends StatelessWidget {
         },
         child: Row(
           children: [
-            Icon(icon, color: color),
+            Icon(icon, color: color ?? NeuColors.onSurface),
             const SizedBox(width: 16),
             Expanded(
               child: Text(text,
-                  style: AppTextStyles.bodyLg.copyWith(color: color)),
+                  style: AppTextStyles.bodyLg
+                      .copyWith(color: color ?? NeuColors.onSurface)),
             ),
           ],
         ),

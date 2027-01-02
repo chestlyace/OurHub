@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/settings/presentation/edit_profile_sheet.dart';
+import 'package:ourhub/features/settings/presentation/settings_category.dart';
 import 'package:ourhub/features/settings/presentation/settings_screen.dart';
+import 'package:ourhub/shared/theme/theme_choice.dart';
 import 'package:ourhub/shared/widgets/neu_card.dart';
 
 import '../../../support/account_app.dart';
@@ -18,8 +20,10 @@ void main() {
   setUp(() => server = AccountServer());
 
   Future<AccountApp> open(WidgetTester tester,
-          {Size size = const Size(360, 740), double textScale = 1}) =>
-      pumpScreen(tester, const SettingsScreen(),
+          {SettingsCategory? category,
+          Size size = const Size(360, 740),
+          double textScale = 1}) =>
+      pumpScreen(tester, SettingsScreen(category: category),
           server: server,
           size: size,
           textScale: textScale,
@@ -119,39 +123,113 @@ void main() {
     });
   });
 
+  const gallery = {
+    'current_id': 1,
+    'every': 'daily',
+    'changes': <String>[],
+    'pictures': [
+      {
+        'id': 1,
+        'ref': 'builtin:dusk',
+        'added_by': null,
+        'dim': 20,
+        'min_dim': 40,
+        'min_dim_light': 40,
+        'focus_x': 0,
+        'focus_y': 0,
+      },
+    ],
+  };
+
+  testWidgets('each category says how it is set, and opens its own page',
+      (tester) async {
+    server.answers['GET /wallpapers'] = (200, gallery);
+    await open(tester);
+    expect(find.text('Wallpaper changes daily'), findsOneWidget);
+    expect(find.text('PIN, password, recovery code'), findsOneWidget);
+    expect(find.text('Change PIN'), findsNothing);
+    expect(find.text('Delete account'), findsNothing);
+    await tapOn(tester, find.text('Security'));
+    expect(find.text('at /settings/security'), findsOneWidget);
+  });
+
+  testWidgets('a category opened by its address leads back to the menu',
+      (tester) async {
+    await open(tester, category: SettingsCategory.security);
+    expect(find.text('Security'), findsOneWidget);
+    expect(find.text('Alicia'), findsNothing);
+    await tapOn(tester, find.byType(BackButton));
+    expect(find.text('at /settings'), findsOneWidget);
+  });
+
+  test('an address that names no category is the menu', () {
+    expect(SettingsCategory.named('security'), SettingsCategory.security);
+    expect(SettingsCategory.named('nothing'), isNull);
+  });
+
+  testWidgets('light or dark is kept on this device', (tester) async {
+    final app = await open(tester, category: SettingsCategory.theme);
+    expect(app.container.read(themeChoiceProvider), ThemeChoice.dark);
+    await tapOn(tester, find.text('Light'));
+    expect(app.container.read(themeChoiceProvider), ThemeChoice.light);
+    expect(await ThemeChoiceNotifier.saved(), ThemeChoice.light);
+  });
+
   testWidgets('everything fits a small phone with larger text',
       (tester) async {
     server.answers['GET /couples/me'] =
         (200, coupleJson(partner: null, hasRecoveryCode: false));
-    await open(tester, size: const Size(320, 560), textScale: 1.3);
-    await expectFits(tester);
-    for (final row in [
-      'Edit',
-      'Change PIN',
-      'Lock after',
-      'Change password',
-      'New recovery code',
-      'Leave couple',
-      'Delete account',
-    ]) {
-      await tapOn(tester, find.text(row).first);
+    const rows = {
+      null: ['Edit'],
+      SettingsCategory.theme: <String>[],
+      SettingsCategory.notifications: <String>[],
+      SettingsCategory.security: [
+        'Change PIN',
+        'Lock after',
+        'Change password',
+        'New recovery code',
+      ],
+      SettingsCategory.account: ['Leave couple', 'Delete account'],
+    };
+    for (final MapEntry(key: category, value: names) in rows.entries) {
+      await open(tester,
+          category: category, size: const Size(320, 560), textScale: 1.3);
       await expectFits(tester);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      for (final row in names) {
+        await tapOn(tester, find.text(row).first);
+        await expectFits(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
   testWidgets('everything is named and big enough', (tester) async {
-    await open(tester, size: const Size(360, 2400));
-    await expectAccessible(tester);
+    for (final category in [null, ...SettingsCategory.values]) {
+      await open(tester, category: category, size: const Size(360, 2400));
+      await expectAccessible(tester);
+      await tester.pumpWidget(const SizedBox());
+    }
+    await open(tester);
     await tapOn(tester, find.text('Edit'));
     await expectAccessible(tester);
   });
 
-  testWidgets('a wide window keeps one column in the middle', (tester) async {
+  testWidgets('a wide window shows the menu beside the chosen category',
+      (tester) async {
+    await open(tester,
+        category: SettingsCategory.security, size: const Size(1400, 900));
+    expect(find.text('Settings'), findsOneWidget);
+    final menu = tester.getRect(find.byType(NeuCard).first);
+    final page = tester.getRect(find.text('Change PIN'));
+    expect(page.left, greaterThan(menu.right));
+    await tapOn(tester, find.text('Account'));
+    expect(find.text('at /settings/account'), findsOneWidget);
+  });
+
+  testWidgets('a wide window starts with the first category', (tester) async {
     await open(tester, size: const Size(1400, 900));
-    final card = tester.getRect(find.byType(NeuCard).first);
-    expect(card.width, lessThanOrEqualTo(680));
-    expect(card.center.dx, 700);
+    expect(find.text('Only on this device'), findsOneWidget);
   });
 }

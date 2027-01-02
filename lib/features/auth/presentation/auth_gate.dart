@@ -75,7 +75,7 @@ class _Waiting extends StatelessWidget {
   const _Waiting();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
         backgroundColor: NeuColors.background,
         body: Center(
             child: CircularProgressIndicator(semanticsLabel: 'Loading')),

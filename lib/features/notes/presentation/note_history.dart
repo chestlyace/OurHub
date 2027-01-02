@@ -14,6 +14,7 @@ import '../data/notes_api.dart';
 import '../data/notes_providers.dart';
 import '../domain/note_edits.dart';
 import '../domain/note_page.dart';
+import '../../wallpapers/presentation/wallpaper_backdrop.dart';
 import 'note_embeds.dart';
 import 'note_format.dart';
 import 'note_styles.dart';
@@ -178,53 +179,55 @@ class _VersionScreenState extends ConsumerState<_VersionScreen> {
     final author = widget.version.authorId;
     final name = author == pair.me?.id ? 'you' : pair.nameOf(author) ?? 'someone';
     final at = widget.version.endedAt;
-    return Scaffold(
-      backgroundColor: NeuColors.background,
-      appBar: AppBar(
-        backgroundColor: NeuColors.background,
-        title: Text('${dueLabel(at)}, ${formatTime(at)}',
-            style: AppTextStyles.headlineSm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Bring back'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Text(
-              'Green is what $name added, red is what $name removed.',
-              style: AppTextStyles.bodyMd
-                  .copyWith(color: NeuColors.onSurfaceVariant),
+    return WallpaperBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: NeuColors.background,
+          title: Text('${dueLabel(at)}, ${formatTime(at)}',
+              style: AppTextStyles.headlineSm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Bring back'),
             ),
-          ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: QuillEditor(
-                  controller: _controller,
-                  focusNode: _focus,
-                  scrollController: _scroll,
-                  config: QuillEditorConfig(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                    showCursor: false,
-                    customStyles: noteStyles(context),
-                    customStyleBuilder: (attribute) =>
-                        noteTextStyle(attribute, openComments: const {}),
-                    embedBuilders: noteEmbeds(),
-                    checkBoxReadOnly: true,
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Text(
+                'Green is what $name added, red is what $name removed.',
+                style: AppTextStyles.bodyMd
+                    .copyWith(color: NeuColors.onSurfaceVariant),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: QuillEditor(
+                    controller: _controller,
+                    focusNode: _focus,
+                    scrollController: _scroll,
+                    config: QuillEditorConfig(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                      showCursor: false,
+                      customStyles: noteStyles(context),
+                      customStyleBuilder: (attribute) =>
+                          noteTextStyle(attribute, openComments: const {}),
+                      embedBuilders: noteEmbeds(),
+                      checkBoxReadOnly: true,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

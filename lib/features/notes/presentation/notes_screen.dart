@@ -14,6 +14,7 @@ import '../../../shared/widgets/neu_well.dart';
 import '../../../shared/widgets/reveal.dart';
 import '../data/notes_providers.dart';
 import '../domain/note_page.dart';
+import '../../wallpapers/presentation/wallpaper_backdrop.dart';
 import 'note_editor.dart';
 import 'note_format.dart';
 import 'note_sheets.dart';
@@ -31,7 +32,7 @@ class NotesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        backgroundColor: NeuColors.background,
+        backgroundColor: Colors.transparent,
         // The home screen makes room for the keyboard only where it is needed.
         body: SafeArea(
           bottom: false,
@@ -50,7 +51,7 @@ class NotesScreen extends ConsumerWidget {
                   width: constraints.maxWidth >= 1000 ? 340 : 300,
                   child: _NoteList(onOpen: open, openId: pageId),
                 ),
-                const VerticalDivider(
+                VerticalDivider(
                     width: 1, color: NeuColors.surfaceContainerHigh),
                 Expanded(
                   child: pageId == null
@@ -80,20 +81,22 @@ class NotePageScreen extends ConsumerWidget {
   final String pageId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        backgroundColor: NeuColors.background,
-        body: SafeArea(
-          bottom: false,
-          child: NoteEditor(
-            key: ValueKey(pageId),
-            pageId: pageId,
-            onOpen: (id) => context.push('/notes/page?id=$id'),
-            onClose: () {
-              if (context.canPop()) return context.pop();
-              // Opened from its address.
-              ref.read(homeTabProvider.notifier).state = HomeTab.notes;
-              context.go('/home');
-            },
+  Widget build(BuildContext context, WidgetRef ref) => WallpaperBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            bottom: false,
+            child: NoteEditor(
+              key: ValueKey(pageId),
+              pageId: pageId,
+              onOpen: (id) => context.push('/notes/page?id=$id'),
+              onClose: () {
+                if (context.canPop()) return context.pop();
+                // Opened from its address.
+                ref.read(homeTabProvider.notifier).state = HomeTab.notes;
+                context.go('/home');
+              },
+            ),
           ),
         ),
       );
@@ -325,7 +328,7 @@ class _NoteListState extends ConsumerState<_NoteList> {
             border: InputBorder.none,
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
             prefixIcon:
-                const Icon(Icons.search, color: NeuColors.onSurfaceVariant),
+                Icon(Icons.search, color: NeuColors.onSurfaceVariant),
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(
