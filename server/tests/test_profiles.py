@@ -1,7 +1,7 @@
 import pytest
 
 from journal import media
-from people import alone, couple, join
+from tests.people import alone, couple, join
 
 
 @pytest.fixture
