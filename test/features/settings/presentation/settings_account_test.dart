@@ -271,6 +271,7 @@ void main() {
   testWidgets('logging out warns about messages that were not sent',
       (tester) async {
     final app = await open(tester);
+    await app.container.read(chatSyncProvider.future);
     final store = app.container.read(chatStoreProvider);
     for (final id in ['one', 'two']) {
       await store.addDraft({

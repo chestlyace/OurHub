@@ -225,9 +225,14 @@ class ChatConnection extends StateNotifier<ChatPresence> {
   }
 
   /// Most interruptions are over before anyone needs to know.
-  void _startWaiting() => _waitingTimer = Timer(
-      const Duration(seconds: 2),
-      () => state = ChatPresence(waiting: true, lastSeen: state.lastSeen));
+  void _startWaiting() {
+    _waitingTimer?.cancel();
+    _waitingTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        state = ChatPresence(waiting: true, lastSeen: state.lastSeen);
+      }
+    });
+  }
 
   void _onUseChanged() {
     final inUse = _inUse.value;
@@ -300,6 +305,7 @@ class ChatConnection extends StateNotifier<ChatPresence> {
     _typingTimer?.cancel();
     _waitingTimer?.cancel();
     _inUse.removeListener(_onUseChanged);
+    _service?.connected.removeListener(_onConnected);
     _service?.dispose();
     super.dispose();
   }

@@ -108,6 +108,11 @@ void main() {
     ));
     final container = open();
     await settle();
+    for (var i = 0;
+        i < 100 && !server.calls.contains('GET /journal/media/1/abc');
+        i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     expect(server.calls, contains('GET /journal/media/1/abc'));
     expect(container.read(currentWallpaperProvider)?.id, 1);
   });
