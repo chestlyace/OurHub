@@ -51,6 +51,8 @@ class MessageListState extends ConsumerState<MessageList> {
   /// Keeps the newest message in view, until the user scrolls away from it.
   bool _following = true;
   bool _scrollingItself = false;
+  double? _end;
+  double? _height;
   bool _loadingOlder = false;
   bool _olderFailed = false;
   bool _complete = false;
@@ -223,13 +225,21 @@ class MessageListState extends ConsumerState<MessageList> {
   }
 
   /// The newest message became higher, for example through a reaction, or the
-  /// keyboard opened.
+  /// keyboard opened. Scrolling is reported here too, and must not be undone.
   bool _onMetrics(ScrollMetricsNotification notification) {
-    if (_following &&
+    if (notification.depth != 0) return false;
+    final metrics = notification.metrics;
+    final changed = metrics.minScrollExtent != _end ||
+        metrics.viewportDimension != _height;
+    _end = metrics.minScrollExtent;
+    _height = metrics.viewportDimension;
+    if (changed &&
+        _following &&
         !_scrollingItself &&
-        notification.metrics.pixels > notification.metrics.minScrollExtent) {
+        metrics.pixels > metrics.minScrollExtent) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_following || _scrollingItself) return;
+        if (_scroll.position.isScrollingNotifier.value) return;
         _jumpTo(_scroll.position.minScrollExtent);
       });
     }
