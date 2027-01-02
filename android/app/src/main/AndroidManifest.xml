@@ -59,6 +59,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a connection to the couple's own server open, to notify about new messages without a push service."/>
         </service>
+        <!-- Read by name in Dart, for the "Connected" notification. -->
+        <meta-data
+            android:name="notification_icon"
+            android:resource="@drawable/ic_notification" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
