@@ -411,6 +411,13 @@ DROP TABLE pairs;
 """
 
 
+_MIGRATE_PROFILES = """
+ALTER TABLE couple_members
+    ADD COLUMN IF NOT EXISTS photo_ref TEXT,
+    ADD COLUMN IF NOT EXISTS about TEXT;
+"""
+
+
 async def run_migrations(db_pool: asyncpg.Pool) -> None:
     async with db_pool.acquire() as conn:
         await conn.execute(MIGRATION_SQL)
@@ -430,4 +437,5 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_MIGRATE_POINT_DAYS)
         await conn.execute(_MIGRATE_QUESTIONS_AND_NEWS)
         await conn.execute(WALLPAPERS_SQL)
+        await conn.execute(_MIGRATE_PROFILES)
         await conn.execute(CHANGES_SQL)

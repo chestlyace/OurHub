@@ -23,6 +23,10 @@ class _Picker implements PhotoPicker {
 
   @override
   Future<List<Attachment>> take() => throw UnimplementedError();
+
+  @override
+  Future<Attachment?> one({required bool camera}) =>
+      throw UnimplementedError();
 }
 
 class _Gallery extends WallpapersNotifier {

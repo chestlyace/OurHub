@@ -78,7 +78,10 @@ class PersonAvatar extends ConsumerWidget {
     return Semantics(
       label: pair.nameOf(userId),
       child: Avatar(
-          name: user.name, color: user.favoriteColor, radius: size / 2),
+          name: user.name,
+          color: user.favoriteColor,
+          photo: user.photo,
+          radius: size / 2),
     );
   }
 }

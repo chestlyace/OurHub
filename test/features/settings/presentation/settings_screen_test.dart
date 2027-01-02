@@ -36,8 +36,8 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Alicia'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
-    expect(find.bySemanticsLabel('Red'), findsOneWidget);
-    expect(find.bySemanticsLabel('Light blue'), findsOneWidget);
+    expect(find.bySemanticsLabel('Alicia\nRed'), findsOneWidget);
+    expect(find.bySemanticsLabel('Bob\nLight blue'), findsOneWidget);
     for (final gone in ['#', 'owner', 'partner', 'XK7PQ2', 'Accent']) {
       expect(
           find.byWidgetPredicate((w) =>
@@ -94,7 +94,7 @@ void main() {
               .toString(),
           contains('True'));
       await tapOn(tester, find.bySemanticsLabel("Light blue, Bob's color"));
-      await tester.enterText(find.byType(TextField), ' Ali ');
+      await tester.enterText(find.byType(TextField).first, ' Ali ');
       await tester.pump();
       await tapOn(tester, find.text('Save'));
       expect(server.sent('PATCH /couples/me/profile'),
@@ -107,7 +107,7 @@ void main() {
         (tester) async {
       server.answers['PATCH /couples/me/profile'] = (500, null);
       await edit(tester);
-      await tester.enterText(find.byType(TextField), 'Ali');
+      await tester.enterText(find.byType(TextField).first, 'Ali');
       await tester.pump();
       await tapOn(tester, find.text('Save'));
       expect(find.text('Something went wrong. Try again.'), findsOneWidget);
@@ -116,7 +116,7 @@ void main() {
 
     testWidgets('needs a name', (tester) async {
       await edit(tester);
-      await tester.enterText(find.byType(TextField), '  ');
+      await tester.enterText(find.byType(TextField).first, '  ');
       await tester.pump();
       await tapOn(tester, find.text('Save'));
       expect(server.sent('PATCH /couples/me/profile'), isNull);

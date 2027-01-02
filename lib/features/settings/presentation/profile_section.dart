@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/neu_button.dart';
+import '../../../shared/widgets/pressable.dart';
 import '../../auth/domain/models.dart';
 import '../../auth/presentation/widgets/code_card.dart';
 import 'edit_profile_sheet.dart';
@@ -75,32 +77,51 @@ class _Person extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          Avatar(name: user.name, color: user.favoriteColor, radius: 28),
-          const SizedBox(width: 16),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.name,
-                  style: AppTextStyles.headlineSm
-                      .copyWith(color: NeuColors.onSurface),
-                ),
-                if (color != null) ...[
-                  const SizedBox(height: 6),
-                  Semantics(
-                    label: color,
-                    child: Container(
-                      width: 32,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: favoriteColor(user.favoriteColor),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+            child: Pressable(
+              onTap: () => context.push('/people/${user.id}'),
+              child: Row(
+                children: [
+                  Avatar(
+                      name: user.name,
+                      color: user.favoriteColor,
+                      photo: user.photo,
+                      radius: 28),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.name,
+                          style: AppTextStyles.headlineSm
+                              .copyWith(color: NeuColors.onSurface),
+                        ),
+                        if (user.about case final about?)
+                          Text(
+                            about,
+                            style: AppTextStyles.bodyMd
+                                .copyWith(color: NeuColors.onSurfaceVariant),
+                          ),
+                        if (color != null) ...[
+                          const SizedBox(height: 6),
+                          Semantics(
+                            label: color,
+                            child: Container(
+                              width: 32,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: favoriteColor(user.favoriteColor),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
           ?trailing,

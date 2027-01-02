@@ -23,6 +23,9 @@ async def leave(db: asyncpg.Connection, background: BackgroundTasks, user_id: in
     if couple_id is None:
         return False
 
+    photo = await db.fetchval("SELECT photo_ref FROM couple_members WHERE user_id = $1", user_id)
+    if photo:
+        background.add_task(media.delete_photos, [photo])
     await db.execute(
         "UPDATE journal_entries je SET author_name = cm.name, "
         "author_favorite_color = cm.favorite_color FROM couple_members cm "

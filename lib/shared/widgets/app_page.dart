@@ -184,7 +184,8 @@ class MyPicture extends ConsumerWidget {
           label: 'Settings',
           radius: 24,
           onTap: () => context.push('/settings'),
-          child: Avatar(name: me?.name, color: me?.favoriteColor),
+          child: Avatar(
+              name: me?.name, color: me?.favoriteColor, photo: me?.photo),
         ),
       ),
     );

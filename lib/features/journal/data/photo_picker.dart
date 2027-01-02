@@ -24,13 +24,16 @@ class PhotoPicker {
     return Future.wait(files.take(maxPhotos).map(_read));
   }
 
-  Future<List<Attachment>> take() async {
+  Future<List<Attachment>> take() async =>
+      [?await one(camera: true)];
+
+  Future<Attachment?> one({required bool camera}) async {
     final file = await _lock.errand(() => ImagePicker().pickImage(
-        source: ImageSource.camera,
+        source: camera ? ImageSource.camera : ImageSource.gallery,
         maxWidth: _maxSide,
         maxHeight: _maxSide,
         imageQuality: _quality));
-    return [if (file != null) await _read(file)];
+    return file == null ? null : _read(file);
   }
 
   static Future<Attachment> _read(XFile file) async {
