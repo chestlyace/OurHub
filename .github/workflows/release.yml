@@ -36,9 +36,10 @@ jobs:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.p12
         run: |
           echo "${KEYSTORE:?is missing from the repository secrets}" | base64 -d > "$ANDROID_KEYSTORE_FILE"
-          flutter build apk --release --build-name "${TAG#v}" --build-number "$GITHUB_RUN_NUMBER" \
+          flutter build apk --release --split-per-abi --target-platform android-arm64 \
+            --build-name "${TAG#v}" --build-number "$GITHUB_RUN_NUMBER" \
             --dart-define=API_BASE_URL=https://api.ourhub.chestlyace.me
-          mv build/app/outputs/flutter-apk/app-release.apk "twofold-$TAG.apk"
+          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "twofold-$TAG.apk"
       - run: gh release create "$TAG" "twofold-$TAG.apk" --title "Twofold ${TAG#v}" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
