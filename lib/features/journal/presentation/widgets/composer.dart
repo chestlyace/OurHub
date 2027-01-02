@@ -18,6 +18,7 @@ import '../../domain/describe.dart';
 import '../../domain/moods.dart';
 import '../../../../shared/dates.dart';
 import '../../../../shared/widgets/avatar.dart';
+import 'emoji_panel.dart';
 import 'emoji_text.dart';
 import 'message_bubble.dart';
 import 'mood_chips.dart';
@@ -56,12 +57,14 @@ class Composer extends ConsumerStatefulWidget {
   ConsumerState<Composer> createState() => ComposerState();
 }
 
+enum _Panel { attach, emoji }
+
 class ComposerState extends ConsumerState<Composer> {
   final _text = EmojiEditingController();
   late final _focus = FocusNode(onKeyEvent: _onKey);
   final _photos = <Attachment>[];
   String? _mood;
-  bool _panelOpen = false;
+  _Panel? _panel;
   bool _preparing = false;
 
   /// What was being written before an edit started.
@@ -74,6 +77,15 @@ class ComposerState extends ConsumerState<Composer> {
   static bool get _enterSends =>
       defaultTargetPlatform != TargetPlatform.android &&
       defaultTargetPlatform != TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    // The keyboard needs the place of the panel, whoever asked for it.
+    _focus.addListener(() {
+      if (_focus.hasFocus && !_enterSends) closePanel();
+    });
+  }
 
   @override
   void didUpdateWidget(Composer oldWidget) {
@@ -135,7 +147,7 @@ class ComposerState extends ConsumerState<Composer> {
       _photos.clear();
       _mood = null;
     });
-    _setPanel(false);
+    if (_panel == _Panel.attach) closePanel();
     if (await widget.onSend(draft) || !mounted || _hasContent) return;
     setState(() {
       _text.text = draft.text;
@@ -144,18 +156,50 @@ class ComposerState extends ConsumerState<Composer> {
     });
   }
 
-  void _setPanel(bool open) {
-    if (open == _panelOpen) return;
-    setState(() => _panelOpen = open);
-    widget.onPanelChanged(open);
+  void _setPanel(_Panel? panel) {
+    final before = _panel;
+    if (panel == before) return;
+    setState(() => _panel = panel);
+    if ((panel == null) != (before == null)) {
+      widget.onPanelChanged(panel != null);
+    }
   }
 
-  void _togglePanel() {
-    if (!_panelOpen) FocusManager.instance.primaryFocus?.unfocus();
-    _setPanel(!_panelOpen);
+  void _toggleAttach() {
+    if (_panel == _Panel.attach) return closePanel();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _setPanel(_Panel.attach);
   }
 
-  void closePanel() => _setPanel(false);
+  void _toggleEmoji() {
+    final open = _panel != _Panel.emoji;
+    _setPanel(open ? _Panel.emoji : null);
+    // On phones the panel takes the place of the keyboard.
+    if (open && !_enterSends) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      _focus.requestFocus();
+    }
+  }
+
+  void closePanel() => _setPanel(null);
+
+  void _insertEmoji(String emoji) {
+    if (!_text.insert(emoji, maxLength: maxMessageLength)) return;
+    _onWritten();
+  }
+
+  void _backspace() {
+    _text.backspace();
+    _onWritten();
+  }
+
+  void _onWritten() {
+    setState(() {});
+    if (_text.text.isNotEmpty) {
+      ref.read(chatConnectionProvider.notifier).typing();
+    }
+  }
 
   Future<void> _addPhotos(
       Future<List<Attachment>> Function(PhotoPicker picker) pick) async {
@@ -166,7 +210,7 @@ class ComposerState extends ConsumerState<Composer> {
       if (!mounted) return;
       setState(() => _photos.addAll(photos.take(maxPhotos - _photos.length)));
       if (photos.isNotEmpty) {
-        _setPanel(false);
+        closePanel();
         _focus.requestFocus();
       }
     } catch (e) {
@@ -182,6 +226,10 @@ class ComposerState extends ConsumerState<Composer> {
   Widget build(BuildContext context) {
     final editing = widget.editing;
     final context_ = editing ?? widget.replyTo;
+    ref.listen(voiceRecorderProvider.select((r) => r.isRecording),
+        (_, recording) {
+      if (recording) closePanel();
+    });
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,7 +252,13 @@ class ComposerState extends ConsumerState<Composer> {
           action: SendButton(onTap: _preparing ? null : _send),
           child: _buildBox(editing == null),
         ),
-        if (_panelOpen && editing == null) _buildPanel(),
+        if (_panel == _Panel.attach && editing == null) _buildAttachPanel(),
+        if (_panel == _Panel.emoji)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child:
+                EmojiPanel(onEmoji: _insertEmoji, onBackspace: _backspace),
+          ),
       ],
     );
   }
@@ -224,10 +278,10 @@ class ComposerState extends ConsumerState<Composer> {
         children: [
           if (canAttach)
             IconButton(
-              onPressed: _togglePanel,
-              tooltip: _panelOpen ? 'Close' : 'Photos, moods and more',
+              onPressed: _toggleAttach,
+              tooltip: _panel == _Panel.attach ? 'Close' : 'Photos, moods and more',
               icon: AnimatedRotation(
-                turns: _panelOpen ? 0.125 : 0,
+                turns: _panel == _Panel.attach ? 0.125 : 0,
                 duration: Motion.of(context, Motion.fade),
                 child: const Icon(Icons.add),
               ),
@@ -268,21 +322,22 @@ class ComposerState extends ConsumerState<Composer> {
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onTap: closePanel,
-              onChanged: (text) {
-                setState(() {});
-                if (text.isNotEmpty) {
-                  ref.read(chatConnectionProvider.notifier).typing();
-                }
-              },
+              onChanged: (_) => _onWritten(),
             ),
           ),
-          const SizedBox(width: 16),
+          IconButton(
+            onPressed: _toggleEmoji,
+            tooltip: _panel == _Panel.emoji ? 'Keyboard' : 'Emojis',
+            icon: Icon(_panel == _Panel.emoji
+                ? Icons.keyboard_outlined
+                : Icons.emoji_emotions_outlined),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildPanel() {
+  Widget _buildAttachPanel() {
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Column(
@@ -296,7 +351,7 @@ class ComposerState extends ConsumerState<Composer> {
               _panelButton(Icons.photo_camera_outlined, 'Camera',
                   () => _addPhotos((picker) => picker.take())),
               _panelButton(Icons.notes, 'Long entry', () {
-                _setPanel(false);
+                closePanel();
                 widget.onLongEntry();
               }),
             ],

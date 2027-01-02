@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +12,12 @@ import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/journal/data/chat_store.dart';
 import 'package:ourhub/features/journal/data/voice_recorder.dart';
 import 'package:ourhub/features/journal/presentation/long_entry_screen.dart';
+import 'package:ourhub/features/journal/presentation/widgets/emoji_choices.dart';
+import 'package:ourhub/features/journal/presentation/widgets/emoji_panel.dart';
+import 'package:ourhub/features/journal/presentation/widgets/emoji_text.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/glass_nav_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/chat_overrides.dart';
@@ -330,6 +334,199 @@ void main() {
     await settle(tester);
     expect(server.entries.single['deleted'], isTrue);
     expect(find.text('Hello'), findsNothing);
+  });
+
+  group('emojis', () {
+    setUp(EmojiChoices.forget);
+
+    Finder emoji(String emoji) => find.descendant(
+        of: find.byType(EmojiPanel),
+        matching: find
+            .byWidgetPredicate((w) => w is EmojiImage && w.emoji == emoji));
+    String written(WidgetTester tester) =>
+        tester.widget<TextField>(box()).controller!.text;
+    bool focused(WidgetTester tester) =>
+        tester.widget<TextField>(box()).focusNode!.hasFocus;
+
+    testWidgets('are written and sent from the panel', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.tap(emoji('😂'));
+      await tester.tap(emoji('😀'));
+      await settle(tester);
+      expect(written(tester), '😂😀');
+      expect(realtime.typed, greaterThan(0));
+      await tester.tap(find.byTooltip('Delete'));
+      await settle(tester);
+      expect(written(tester), '😂');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await settle(tester);
+      expect(server.entries.single['text'], '😂');
+      expect(find.byType(EmojiPanel), findsOneWidget);
+    });
+
+    testWidgets('give way to the keyboard, photos and back', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      expect(focused(tester), isFalse);
+      await tester.tap(find.byTooltip('Keyboard'));
+      await settle(tester);
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(focused(tester), isTrue);
+
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Photos, moods and more'));
+      await settle(tester);
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(find.text('Add a mood'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      expect(find.text('Add a mood'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(box(), findsOneWidget);
+    });
+
+    testWidgets('can be added to a message being edited', (tester) async {
+      server.add('Yes', author: 1);
+      await open(tester);
+      await tester.longPress(find.text('Yes'));
+      await settle(tester);
+      await tester.tap(find.text('Edit'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.tap(emoji('😂'));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await settle(tester);
+      expect(server.entries.single['text'], 'Yes😂');
+    });
+
+    testWidgets('leave the cursor in the box on a computer', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      await open(tester, size: const Size(1200, 800));
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Food & Drink'));
+      await settle(tester);
+      await tester.tap(emoji('🍇'), kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      expect(focused(tester), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(server.entries.single['text'], '🍇');
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('make room for the keyboard when replying', (tester) async {
+      server.add('Helo');
+      await open(tester, size: const Size(390, 664));
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.longPress(find.text('Helo'));
+      await settle(tester);
+      await tester.tap(find.text('Reply'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await settle(tester);
+      expect(focused(tester), isTrue);
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leave the tab bar when the app locks', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      expect(find.byType(GlassNavBar), findsNothing);
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeShell)));
+      Future<void> show(Widget home) async {
+        await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: AppTheme.dark, home: home),
+        ));
+        await settle(tester);
+      }
+
+      await show(const SizedBox());
+      await show(const HomeShell(key: Key('unlocked')));
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(find.byType(GlassNavBar), findsOneWidget);
+    });
+
+    testWidgets('step aside for a voice note', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Emojis'));
+      await settle(tester);
+      await tester.tap(find.byIcon(Icons.mic));
+      await settle(tester);
+      await settle(tester);
+      expect(find.byTooltip('Delete recording'), findsOneWidget);
+      expect(find.byType(EmojiPanel), findsNothing);
+      await tester.tap(find.byTooltip('Delete recording'));
+      await settle(tester);
+    });
+
+    testWidgets('reach a message that scrolled away meanwhile',
+        (tester) async {
+      addMany(40);
+      await open(tester);
+      await tester.longPress(find.text('Message 39'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('More reactions'));
+      await settle(tester);
+      for (var i = 0; i < 30; i++) {
+        server.add('New $i');
+      }
+      await settle(tester);
+      expect(find.text('Message 39', skipOffstage: false), findsNothing);
+      await tester.tap(emoji('😀'));
+      await settle(tester);
+      expect(server.entries[38]['reactions'], [
+        {'user_id': 1, 'emoji': '😀'}
+      ]);
+    });
+
+    testWidgets('can all be reactions', (tester) async {
+      server.add('Helo');
+      await open(tester);
+      await tester.longPress(find.text('Helo'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('More reactions'));
+      await settle(tester);
+      expect(find.byTooltip('Delete'), findsNothing);
+      await tester.tap(emoji('😀'));
+      await settle(tester);
+      expect(find.byType(EmojiPanel), findsNothing);
+      expect(server.entries.single['reactions'], [
+        {'user_id': 1, 'emoji': '😀'}
+      ]);
+
+      await tester.longPress(find.text('Helo'));
+      await settle(tester);
+      await tester.tap(find.text('😀').last);
+      await settle(tester);
+      expect(server.entries.single['reactions'], isEmpty);
+    });
+
+    testWidgets('fit the menu of a mouse', (tester) async {
+      server.add('Helo', extra: {
+        'reactions': [
+          {'user_id': 1, 'emoji': '😀'}
+        ],
+      });
+      await open(tester, size: const Size(1200, 800));
+      await tester.tap(find.text('Helo'), buttons: kSecondaryButton);
+      await settle(tester);
+      expect(find.byTooltip('More reactions'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets("the partner's message can't be edited or deleted",
