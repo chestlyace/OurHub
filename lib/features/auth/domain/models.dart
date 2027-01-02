@@ -27,6 +27,8 @@ class OurUser {
     required this.name,
     required this.role,
     this.favoriteColor,
+    this.photo,
+    this.about,
   });
 
   final int id;
@@ -34,12 +36,18 @@ class OurUser {
   final String role;
   final String? favoriteColor;
 
+  /// Like the photos of the chat, see `MediaStore`.
+  final String? photo;
+  final String? about;
+
   factory OurUser.fromJson(Map<String, dynamic> json) {
     return OurUser(
       id: json['id'] as int,
       name: json['name'] as String,
       role: json['role'] as String,
       favoriteColor: json['favorite_color'] as String?,
+      photo: json['photo_ref'] as String?,
+      about: json['about'] as String?,
     );
   }
 }

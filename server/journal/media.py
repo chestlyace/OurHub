@@ -43,6 +43,20 @@ def belongs_to(ref: str, couple_id: int) -> bool:
     return match is not None and int(match[1]) == couple_id
 
 
+async def can_be_taken(db: asyncpg.Connection, couple_id: int, refs: list[str]) -> bool:
+    """Whether these are the couple's own photos, and not part of a message or profile.
+
+    What they are taken for deletes them in the end.
+    """
+    return all(belongs_to(ref, couple_id) for ref in refs) and not await db.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM journal_entries "
+        "WHERE couple_id = $1 AND image_urls && $2::text[]) "
+        "OR EXISTS (SELECT 1 FROM couple_members WHERE couple_id = $1 AND photo_ref = ANY($2))",
+        couple_id,
+        refs,
+    )
+
+
 def _credentials() -> dict[str, str]:
     return {
         "cloud_name": settings.cloudinary_cloud_name,

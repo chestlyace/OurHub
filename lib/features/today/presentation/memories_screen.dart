@@ -10,6 +10,7 @@ import '../../journal/domain/chat_message.dart';
 import '../../journal/domain/moods.dart';
 import '../../journal/presentation/widgets/chat_photos.dart';
 import '../../journal/presentation/widgets/voice_note.dart';
+import '../../notes/presentation/note_format.dart' show pairProvider;
 import '../data/today_providers.dart';
 import 'mood_month.dart';
 
@@ -61,13 +62,13 @@ class MemoriesScreen extends ConsumerWidget {
   }
 }
 
-class _Memory extends StatelessWidget {
+class _Memory extends ConsumerWidget {
   const _Memory(this.message);
 
   final ChatMessage message;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final mood = moods[message.mood];
     return NeuCard(
       padding: const EdgeInsets.all(20),
@@ -76,12 +77,11 @@ class _Memory extends StatelessWidget {
         children: [
           Row(
             children: [
-              ExcludeSemantics(
-                child: Avatar(
-                    name: message.authorName,
-                    color: message.authorColor,
-                    radius: 14),
-              ),
+              Avatar(
+                  name: message.authorName,
+                  color: message.authorColor,
+                  photo: ref.watch(pairProvider).byId(message.authorId)?.photo,
+                  radius: 14),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

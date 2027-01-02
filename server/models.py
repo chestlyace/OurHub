@@ -109,8 +109,13 @@ class JoinCoupleRequest(BaseModel):
 
 
 class UpdateProfileRequest(BaseModel):
+    """Without photo_ref or about, as older apps send it, they stay. None removes them."""
+
     name: str
     favorite_color: str | None = None
+    photo_ref: str | None = Field(None, max_length=200)
+    # 150 characters in the app, where one emoji can be several of these.
+    about: str | None = Field(None, max_length=1500)
 
 
 class UpdateCoupleRequest(BaseModel):
@@ -129,6 +134,8 @@ class UserResponse(BaseModel):
     name: str
     role: str
     favorite_color: str | None
+    photo_ref: str | None
+    about: str | None
 
 
 class CoupleWithUserResponse(BaseModel):

@@ -83,15 +83,21 @@ class CoupleRepository {
     }
   }
 
+  /// Without [about] or [photo] they stay as they are. An empty [about], or a
+  /// [photo] without a ref, removes it.
   Future<CoupleWithUser> updateProfile({
     required String name,
     String? favoriteColor,
+    String? about,
+    ({String? ref})? photo,
   }) async {
     final response = await _dio.patch(
       '/couples/me/profile',
       data: {
         'name': name,
         'favorite_color': favoriteColor,
+        'about': ?about,
+        if (photo != null) 'photo_ref': photo.ref,
       },
     );
     return CoupleWithUser.fromJson(Map<String, dynamic>.from(response.data as Map));

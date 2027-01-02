@@ -89,7 +89,8 @@ async def _schedules(db: asyncpg.Connection, couple_id: int) -> list[dict]:
 async def _couple(db: asyncpg.Connection, couple_id: int, user_id: int) -> dict:
     """What both partners can see in the app. Their sign-in, PIN and invite code are not in it."""
     members = await db.fetch(
-        "SELECT user_id AS id, name, role, favorite_color FROM couple_members WHERE couple_id = $1",
+        "SELECT user_id AS id, name, role, favorite_color, photo_ref, about "
+        "FROM couple_members WHERE couple_id = $1",
         couple_id,
     )
     couple = await db.fetchrow("SELECT created_at, timezone FROM couples WHERE id = $1", couple_id)

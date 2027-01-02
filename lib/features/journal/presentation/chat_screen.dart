@@ -13,6 +13,7 @@ import '../../../shared/widgets/confirm.dart';
 import '../../../shared/widgets/glass_nav_bar.dart';
 import '../../../shared/widgets/neu_button.dart';
 import '../../../shared/widgets/neu_card.dart';
+import '../../../shared/widgets/pressable.dart';
 import '../data/chat_background.dart';
 import '../data/chat_providers.dart';
 import '../data/chat_sync.dart';
@@ -395,7 +396,6 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final partner = ref.watch(currentPartnerProvider);
-    final color = favoriteColor(partner?.favoriteColor);
     final streak = ref.watch(journalStreakProvider).valueOrNull;
     return Material(
       color: NeuColors.background,
@@ -406,31 +406,35 @@ class _Header extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: color,
-                child: partner == null
-                    ? Icon(Icons.favorite, color: inkOn(color))
-                    : Text(
-                        partner.name.characters.first.toUpperCase(),
-                        style: AppTextStyles.headlineSm
-                            .copyWith(color: inkOn(color)),
-                      ),
-              ),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      partner?.name ?? 'Your journal',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.headlineSm
-                          .copyWith(color: NeuColors.onSurface),
-                    ),
-                    _Status(hasPartner: partner != null),
-                  ],
+                child: Pressable(
+                  onTap: partner == null
+                      ? null
+                      : () => context.push('/people/${partner.id}'),
+                  child: Row(
+                    children: [
+                      Avatar(
+                          name: partner?.name,
+                          color: partner?.favoriteColor,
+                          photo: partner?.photo),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              partner?.name ?? 'Your journal',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.headlineSm
+                                  .copyWith(color: NeuColors.onSurface),
+                            ),
+                            _Status(hasPartner: partner != null),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (onStreak case final open?) ...[

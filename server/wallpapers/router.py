@@ -63,13 +63,7 @@ async def add_wallpapers(
     async with db.transaction():
         couple_id = await _lock(db, user_id)
         refs = [picture.ref for picture in body.pictures]
-        # Removing a wallpaper deletes its photo, which must not be one of a message.
-        if not all(media.belongs_to(ref, couple_id) for ref in refs) or await db.fetchval(
-            "SELECT 1 FROM journal_entries WHERE couple_id = $1 AND image_urls && $2::text[] "
-            "LIMIT 1",
-            couple_id,
-            refs,
-        ):
+        if not await media.can_be_taken(db, couple_id, refs):
             raise HTTPException(status_code=422, detail="Unknown photo")
         _, ids = await settle(db, couple_id)
         if len(ids) + len(refs) > MAX_PICTURES:

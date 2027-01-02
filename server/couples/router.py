@@ -8,7 +8,7 @@ from auth.security import check_password, get_current_user, random_code
 from couples.leaving import INVITE_CODE_LENGTH, leave
 from couples.members import reassign_slots
 from database import get_db
-from journal import live
+from journal import live, media
 from models import (
     ChangePinRequest,
     CreateCoupleRequest,
@@ -26,7 +26,7 @@ from wallpapers.store import seed
 couples_router = APIRouter(prefix="/couples", tags=["couples"])
 
 COUPLE_COLUMNS = "id, invite_code, accent_color, created_at"
-MEMBER_COLUMNS = "user_id, couple_id, name, role, favorite_color"
+MEMBER_COLUMNS = "user_id, couple_id, name, role, favorite_color, photo_ref, about"
 
 pin_limiter = AttemptLimiter()
 join_limiter = AttemptLimiter()
@@ -49,6 +49,8 @@ def _row_to_user_response(row) -> UserResponse:
         name=row["name"],
         role=row["role"],
         favorite_color=row["favorite_color"],
+        photo_ref=row["photo_ref"],
+        about=row["about"],
     )
 
 
@@ -155,15 +157,46 @@ async def get_my_couple(
 @couples_router.patch("/me/profile", response_model=CoupleWithUserResponse)
 async def update_my_profile(
     body: UpdateProfileRequest,
+    background: BackgroundTasks,
     user_id: int = Depends(get_current_user),
-    db: asyncpg.Connection = Depends(get_db),
+    db: asyncpg.Connection = Depends(get_db, scope="function"),
 ):
-    await db.execute(
-        "UPDATE couple_members SET name = $1, favorite_color = $2 WHERE user_id = $3",
-        body.name,
-        body.favorite_color,
-        user_id,
-    )
+    async with db.transaction():
+        # The couple's row first, like everything that takes one of its photos.
+        couple_id = await db.fetchval(
+            "SELECT c.id FROM couples c JOIN couple_members cm ON cm.couple_id = c.id "
+            "WHERE cm.user_id = $1 FOR NO KEY UPDATE OF c",
+            user_id,
+        )
+        before = await db.fetchrow(
+            "SELECT photo_ref, about FROM couple_members WHERE user_id = $1", user_id
+        )
+        # They may have left while waiting.
+        if couple_id is None or before is None:
+            raise HTTPException(status_code=404, detail="Not part of a couple")
+        photo, about = before
+        if "about" in body.model_fields_set:
+            about = (body.about or "").strip() or None
+        if "photo_ref" in body.model_fields_set and body.photo_ref != photo:
+            photo = body.photo_ref
+            if photo and (
+                not await media.can_be_taken(db, couple_id, [photo])
+                or await db.fetchval(
+                    "SELECT 1 FROM wallpapers WHERE couple_id = $1 AND ref = $2", couple_id, photo
+                )
+            ):
+                raise HTTPException(status_code=422, detail="Unknown photo")
+            if before["photo_ref"]:
+                background.add_task(media.delete_photos, [before["photo_ref"]])
+        await db.execute(
+            "UPDATE couple_members SET name = $1, favorite_color = $2, photo_ref = $3, about = $4 "
+            "WHERE user_id = $5",
+            body.name,
+            body.favorite_color,
+            photo,
+            about,
+            user_id,
+        )
     return await _my_couple(db, user_id)
 
 

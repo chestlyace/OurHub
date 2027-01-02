@@ -7,6 +7,7 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/loaded.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/try_save.dart';
+import '../../auth/domain/models.dart';
 import '../data/today_providers.dart';
 import '../domain/daily_question.dart';
 
@@ -153,10 +154,10 @@ class Answers extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _answer('You', me?.name, me?.favoriteColor, question.myAnswer!),
+        _answer('You', me, question.myAnswer!),
         const SizedBox(height: 12),
         if (question.partnerAnswer case final answer?)
-          FadeIn(child: _answer(name, partner?.name, partner?.favoriteColor, answer))
+          FadeIn(child: _answer(name, partner, answer))
         else
           Text('$name hasn’t answered yet.',
               style: AppTextStyles.bodyMd
@@ -165,10 +166,14 @@ class Answers extends ConsumerWidget {
     );
   }
 
-  Widget _answer(String who, String? name, String? color, String text) => Row(
+  Widget _answer(String who, OurUser? person, String text) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(child: Avatar(name: name, color: color, radius: 14)),
+          Avatar(
+              name: person?.name,
+              color: person?.favoriteColor,
+              photo: person?.photo,
+              radius: 14),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
