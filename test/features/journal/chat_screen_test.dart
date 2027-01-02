@@ -170,6 +170,47 @@ void main() {
     expect(tick('Read'), findsOneWidget);
   });
 
+  testWidgets('a slow finger scrolls up and back down', (tester) async {
+    addMany(60);
+    await open(tester);
+    final position = tester
+        .state<ScrollableState>(find.descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable)))
+        .position;
+    final end = position.pixels;
+
+    Future<void> move(double step) async {
+      final finger = await tester.startGesture(
+          tester.getCenter(find.byType(CustomScrollView).first));
+      for (var i = 0; i < 50; i++) {
+        await finger.moveBy(Offset(0, step));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await settle(tester);
+    }
+
+    await move(5);
+    expect(position.pixels, greaterThan(end + 200));
+    await move(-5);
+    expect(position.pixels, closeTo(end, 48));
+  });
+
+  testWidgets('the newest message stays in view when the keyboard opens',
+      (tester) async {
+    addMany(60);
+    await open(tester);
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, 50));
+    await settle(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await settle(tester);
+    final list = tester.getRect(find.byType(CustomScrollView).first);
+    expect(tester.getBottomLeft(find.text('Message 60')).dy,
+        inInclusiveRange(list.bottom - 48, list.bottom));
+  });
+
   testWidgets('nothing moves while reading back', (tester) async {
     addMany(60);
     await open(tester);
