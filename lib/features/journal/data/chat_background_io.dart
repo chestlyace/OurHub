@@ -54,6 +54,7 @@ class _AndroidBackground implements ChatBackground {
       serviceTypes: [ForegroundServiceTypes.specialUse],
       notificationTitle: 'Connected',
       notificationText: 'Waiting for messages',
+      notificationIcon: const NotificationIcon(metaDataName: 'notification_icon'),
       callback: runChatService,
     );
   }
@@ -127,7 +128,7 @@ class _ChatServiceHandler extends TaskHandler {
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     await _notifications.initialize(
         settings: const InitializationSettings(
-            android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+            android: AndroidInitializationSettings('@drawable/ic_notification')));
     final prefs = await _prefs();
     final userId = prefs.getInt('user_id');
     if (userId == null) return;
