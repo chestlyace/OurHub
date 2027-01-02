@@ -120,6 +120,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       case ReactAction(:final emoji):
         await sync.react(message, emoji);
       case ReplyAction():
+        _composer.currentState?.closePanel();
         setState(() {
           _replyTo = message;
           _editing = null;
