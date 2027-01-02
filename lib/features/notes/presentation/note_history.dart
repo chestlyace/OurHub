@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/loaded.dart';
 import '../../../shared/widgets/try_save.dart';
 import '../../../shared/dates.dart';
 import '../data/notes_api.dart';
@@ -107,30 +108,34 @@ class _NoteHistoryState extends ConsumerState<NoteHistory> {
               when snapshot.connectionState == ConnectionState.done) {
             return message(errorMessage(error), retry: true);
           }
-          return const Center(
-              child: CircularProgressIndicator(color: NeuColors.primary));
+          return Semantics(
+            label: 'Loading',
+            child: const SkeletonLines(count: 6, gap: 24),
+          );
         }
         if (versions.isEmpty) return message('Nothing was written here yet.');
-        return ListView(
-          children: [
-            for (final (i, version) in versions.indexed)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                leading: PersonAvatar(version.authorId, size: 28),
-                title: Text(
-                  '${dueLabel(version.endedAt)}, ${formatTime(version.endedAt)}',
-                  style: AppTextStyles.bodyMd
-                      .copyWith(color: NeuColors.onSurface),
+        return FadeIn(
+          child: ListView(
+            children: [
+              for (final (i, version) in versions.indexed)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: PersonAvatar(version.authorId, size: 28),
+                  title: Text(
+                    '${dueLabel(version.endedAt)}, ${formatTime(version.endedAt)}',
+                    style: AppTextStyles.bodyMd
+                        .copyWith(color: NeuColors.onSurface),
+                  ),
+                  subtitle: Text(
+                    '${pair.nameOf(version.authorId) ?? 'Someone'}'
+                    '${i == 0 ? ' · the latest' : ''}',
+                    style: AppTextStyles.bodyMd.copyWith(
+                        fontSize: 13, color: NeuColors.onSurfaceVariant),
+                  ),
+                  onTap: () => _open(version, versions.elementAtOrNull(i + 1)),
                 ),
-                subtitle: Text(
-                  '${pair.nameOf(version.authorId) ?? 'Someone'}'
-                  '${i == 0 ? ' · the latest' : ''}',
-                  style: AppTextStyles.bodyMd.copyWith(
-                      fontSize: 13, color: NeuColors.onSurfaceVariant),
-                ),
-                onTap: () => _open(version, versions.elementAtOrNull(i + 1)),
-              ),
-          ],
+            ],
+          ),
         );
       },
     );

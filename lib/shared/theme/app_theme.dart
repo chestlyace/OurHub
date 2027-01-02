@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+
+import '../widgets/press_scale.dart';
+import 'motion.dart';
 
 const _font = 'Inter';
 
@@ -224,12 +228,10 @@ class AppTheme {
         iconTheme: const IconThemeData(color: NeuColors.onSurfaceVariant),
         // Dialogs look like the main button and the quiet ones beside it.
         filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: NeuColors.primary,
-            foregroundColor: NeuColors.onPrimary,
-            minimumSize: const Size(48, 48),
-            textStyle: AppTextStyles.bodyMd
-                .copyWith(fontWeight: FontWeight.w600),
+          style: filledStyle(NeuColors.primary, NeuColors.onPrimary).copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+            textStyle: WidgetStatePropertyAll(
+                AppTextStyles.bodyMd.copyWith(fontWeight: FontWeight.w600)),
           ),
         ),
         textButtonTheme: TextButtonThemeData(
@@ -237,7 +239,20 @@ class AppTheme {
             foregroundColor: NeuColors.primary,
             minimumSize: const Size(48, 48),
             textStyle: AppTextStyles.bodyMd,
+            foregroundBuilder: PressScale.builder,
           ),
+        ),
+        iconButtonTheme: const IconButtonThemeData(
+          style: ButtonStyle(foregroundBuilder: PressScale.builder),
+        ),
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: _AndroidPages(),
+            TargetPlatform.iOS: _ApplePages(),
+            TargetPlatform.macOS: _ApplePages(),
+            TargetPlatform.linux: _DesktopPages(),
+            TargetPlatform.windows: _DesktopPages(),
+          },
         ),
         dialogTheme: DialogThemeData(
           backgroundColor: NeuColors.surfaceContainerHigh,
@@ -261,4 +276,52 @@ class AppTheme {
         ),
         dividerColor: NeuColors.surfaceVariant.withValues(alpha: 0.5),
       );
+}
+
+/// A [FilledButton] that gives way as a whole. It paints its own color, because
+/// the button's own background stays as it is.
+ButtonStyle filledStyle(Color background, Color foreground) =>
+    FilledButton.styleFrom(
+      backgroundColor: Colors.transparent,
+      disabledBackgroundColor: Colors.transparent,
+      foregroundColor: foreground,
+      backgroundBuilder: (context, states, child) => PressScale(
+        pressed: states.contains(WidgetState.pressed),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: states.contains(WidgetState.disabled)
+                ? NeuColors.surfaceContainerHighest
+                : background,
+            shape: StadiumBorder(
+              side: states.contains(WidgetState.focused)
+                  ? const BorderSide(color: NeuColors.onSurface, width: 2)
+                  : BorderSide.none,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+
+// Flutter's own ways to open a page, which take up to half a second.
+
+class _AndroidPages extends PredictiveBackPageTransitionsBuilder {
+  const _AndroidPages();
+
+  @override
+  Duration get transitionDuration => Motion.settle;
+}
+
+class _ApplePages extends CupertinoPageTransitionsBuilder {
+  const _ApplePages();
+
+  @override
+  Duration get transitionDuration => Motion.settle;
+}
+
+class _DesktopPages extends ZoomPageTransitionsBuilder {
+  const _DesktopPages();
+
+  @override
+  Duration get transitionDuration => Motion.settle;
 }

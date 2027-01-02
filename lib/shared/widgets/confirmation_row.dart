@@ -87,7 +87,7 @@ class _ConfirmationRowState extends ConsumerState<ConfirmationRow>
           excludeSemantics: true,
           child: Pressable(
             onTap: onToggle,
-            child: _person('You', widget.mineDone),
+            child: _person('You', widget.mineDone, ring: true),
           ),
         ),
         Semantics(
@@ -113,12 +113,13 @@ class _ConfirmationRowState extends ConsumerState<ConfirmationRow>
     );
   }
 
-  Widget _person(String name, bool done) => Row(
+  Widget _person(String name, bool done, {bool ring = false}) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           CustomPaint(
-            foregroundPainter:
-                Motion.isReduced(context) ? null : _RingPainter(_together),
+            foregroundPainter: ring && !Motion.isReduced(context)
+                ? _RingPainter(_together)
+                : null,
             child: Tick(done: done),
           ),
           const SizedBox(width: 8),
@@ -138,7 +139,7 @@ class _ConfirmationRowState extends ConsumerState<ConfirmationRow>
       );
 }
 
-/// One ring that leaves the tick and fades.
+/// One ring that leaves your tick and fades.
 class _RingPainter extends CustomPainter {
   _RingPainter(this.progress) : super(repaint: progress);
 

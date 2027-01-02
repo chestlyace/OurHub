@@ -7,11 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../routing/app_lock.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/theme/motion.dart';
+import '../../../../shared/widgets/loaded.dart';
 import '../../../../shared/widgets/neu_button.dart';
 import '../../data/chat_providers.dart';
 import '../../data/chat_sync.dart';
 import '../../domain/chat_message.dart';
 import '../../../../shared/dates.dart';
+import 'skeleton_bubbles.dart';
 
 typedef MessageBuilder = Widget Function(ChatMessage message, bool highlighted);
 
@@ -35,7 +38,6 @@ class MessageListState extends ConsumerState<MessageList> {
 
   /// How close to the end counts as being there.
   static const _endDistance = 48.0;
-  static const _slide = Duration(milliseconds: 180);
 
   final _center = GlobalKey();
   final _scroll = ScrollController();
@@ -132,10 +134,10 @@ class MessageListState extends ConsumerState<MessageList> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !_scroll.hasClients) return;
       final position = _scroll.position;
-      if (!MediaQuery.disableAnimationsOf(context)) {
+      if (!Motion.isReduced(context)) {
         _scrollingItself = true;
         await position.animateTo(position.minScrollExtent,
-            duration: _slide, curve: Curves.easeOut);
+            duration: Motion.open, curve: Motion.curve);
         _scrollingItself = false;
         // Scrolled away meanwhile, or closed.
         if (!mounted || !_following) return;
@@ -271,45 +273,46 @@ class MessageListState extends ConsumerState<MessageList> {
     });
     final messages = _messages;
     if (messages == null || (messages.isEmpty && !_loaded)) {
-      return const Center(
-          child: CircularProgressIndicator(color: NeuColors.primary));
+      return const SkeletonBubbles();
     }
     if (messages.isEmpty) return const _Empty();
 
     final anchor = messages.indexWhere((m) => m.localId == _anchor);
-    return Stack(
-      children: [
-        NotificationListener<ScrollMetricsNotification>(
-          onNotification: _onMetrics,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: CustomScrollView(
-              controller: _scroll,
-              reverse: true,
-              center: _center,
-              physics: const ClampingScrollPhysics(),
-              slivers: [
-                _sliver(
-                  messages,
-                  count: messages.length - 1 - anchor,
-                  at: (i) => anchor + 1 + i,
-                  indexOf: (position) => position - anchor - 1,
-                ),
-                _sliver(
-                  messages,
-                  key: _center,
-                  count: anchor + 1,
-                  at: (i) => anchor - i,
-                  indexOf: (position) => anchor - position,
-                ),
-                SliverToBoxAdapter(child: _buildOldest()),
-              ],
+    return FadeIn(
+      child: Stack(
+        children: [
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: CustomScrollView(
+                controller: _scroll,
+                reverse: true,
+                center: _center,
+                physics: const ClampingScrollPhysics(),
+                slivers: [
+                  _sliver(
+                    messages,
+                    count: messages.length - 1 - anchor,
+                    at: (i) => anchor + 1 + i,
+                    indexOf: (position) => position - anchor - 1,
+                  ),
+                  _sliver(
+                    messages,
+                    key: _center,
+                    count: anchor + 1,
+                    at: (i) => anchor - i,
+                    indexOf: (position) => anchor - position,
+                  ),
+                  SliverToBoxAdapter(child: _buildOldest()),
+                ],
+              ),
             ),
           ),
-        ),
-        if (!_following)
-          Positioned(right: 12, bottom: 12, child: _ToNewest(onTap: toNewest)),
-      ],
+          if (!_following)
+            Positioned(right: 12, bottom: 12, child: _ToNewest(onTap: toNewest)),
+        ],
+      ),
     );
   }
 

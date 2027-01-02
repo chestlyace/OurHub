@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ourhub/core/providers/navigation.dart';
 import 'package:ourhub/core/providers/couple_provider.dart';
+import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/widgets/confirm.dart';
 import 'package:ourhub/shared/widgets/glass_nav_bar.dart';
 import 'package:ourhub/shared/widgets/confirmation_row.dart';
 import 'package:ourhub/shared/widgets/neu_button.dart';
@@ -32,8 +34,13 @@ void main() {
         ),
       );
 
-  double scale(WidgetTester tester) =>
-      tester.widget<AnimatedScale>(find.byType(AnimatedScale).first).scale;
+  double scale(WidgetTester tester, [Type within = Scaffold]) => tester
+      .widget<ScaleTransition>(find
+          .descendant(
+              of: find.byType(within), matching: find.byType(ScaleTransition))
+          .first)
+      .scale
+      .value;
 
   testWidgets('a button gives way under the finger, unless less motion is on',
       (tester) async {
@@ -43,11 +50,62 @@ void main() {
           still: still));
       final finger =
           await tester.startGesture(tester.getCenter(find.byType(NeuButton)));
+      // The first wait is for the finger to be more than the start of a scroll.
+      await tester.pump(const Duration(milliseconds: 150));
       await tester.pump(const Duration(milliseconds: 150));
       expect(scale(tester), still ? 1 : 0.97);
       await finger.up();
       await tester.pumpAndSettle();
       expect(scale(tester), 1);
+    }
+  });
+
+  testWidgets('a quick tap acts at once and still shows', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(app(ListView(children: [
+      NeuButton(onTap: () => taps++, label: 'Go', child: const Icon(Icons.add)),
+    ])));
+    await tester.tap(find.byType(NeuButton));
+    expect(taps, 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(scale(tester, NeuButton), lessThan(1));
+    await tester.pumpAndSettle();
+    expect(scale(tester, NeuButton), 1);
+  });
+
+  testWidgets("Flutter's own buttons give way too", (tester) async {
+    for (final button in [
+      TextButton(onPressed: () {}, child: const Text('Go')),
+      FilledButton(onPressed: () {}, child: const Text('Go')),
+      FilledButton(
+          style: dangerousStyle, onPressed: () {}, child: const Text('Go')),
+      IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.dark, home: Scaffold(body: Center(child: button))));
+      await tester.pumpAndSettle();
+      final finger =
+          await tester.startGesture(tester.getCenter(find.byWidget(button)));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(scale(tester, button.runtimeType), closeTo(0.97, 0.001));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester, button.runtimeType), 1);
+    }
+  });
+
+  testWidgets('no page takes longer than 300 ms to open', (tester) async {
+    for (final platform in TargetPlatform.values) {
+      final builder = AppTheme.dark.pageTransitionsTheme.builders[platform];
+      if (platform == TargetPlatform.fuchsia) continue;
+      for (final time in [
+        builder!.transitionDuration,
+        builder.reverseTransitionDuration,
+      ]) {
+        expect(time, lessThan(const Duration(milliseconds: 300)));
+      }
     }
   });
 

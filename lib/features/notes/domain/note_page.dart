@@ -196,6 +196,16 @@ class NotePage {
     return title.isEmpty ? 'Untitled' : title;
   }
 
+  /// Names a task by its words, because its place changes while someone writes
+  /// above it.
+  Object idOf(NoteTask task) => (
+        id,
+        task.text,
+        tasks
+            .where((t) => t.text == task.text && t.offset < task.offset)
+            .length,
+      );
+
   int get doneCount => tasks.where((task) => task.done).length;
 }
 

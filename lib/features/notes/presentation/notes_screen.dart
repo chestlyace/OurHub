@@ -7,9 +7,11 @@ import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_page.dart';
 import '../../../shared/widgets/glass_nav_bar.dart';
+import '../../../shared/widgets/loaded.dart';
 import '../../../shared/widgets/neu_card.dart';
 import '../../../shared/widgets/neu_progress_bar.dart';
 import '../../../shared/widgets/neu_well.dart';
+import '../../../shared/widgets/reveal.dart';
 import '../data/notes_providers.dart';
 import '../domain/note_page.dart';
 import 'note_editor.dart';
@@ -177,10 +179,54 @@ class _NoteListState extends ConsumerState<_NoteList> {
         : 24.0;
     return Stack(
       children: [
-        ListView(
+        CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 72),
+          slivers: [
+            for (final sliver in [
+              _top(pair, periods, period),
+              SliverLoaded(
+                value: loaded || kept.isNotEmpty
+                    ? AsyncData(pages)
+                    : const AsyncLoading<List<NotePage>>(),
+                failed: 'Couldn’t load your pages',
+                onRetry: () => ref.invalidate(allNotesProvider),
+                builder: (_, pages) => _pages(pages, due,
+                    words: words,
+                    filter: (_whose, period, words.join(' ')),
+                    filtered: kept.isNotEmpty),
+              ),
+              if (deleted.isNotEmpty && words.isEmpty)
+                SliverToBoxAdapter(
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('Recently deleted'),
+                    onPressed: () => showNoteSheet<void>(
+                        context, (_) => const _DeletedSheet()),
+                  ),
+                ),
+            ])
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: sliver,
+              ),
+            SliverPadding(padding: EdgeInsets.only(bottom: bottom + 72)),
+          ],
+        ),
+        Positioned(
+          right: 20,
+          bottom: bottom,
+          child: FloatingAdd(label: 'New page', onTap: _create),
+        ),
+      ],
+    );
+  }
+
+  Widget _top(Pair pair, Set<NotePeriod> periods, NotePeriod? period) =>
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -224,42 +270,47 @@ class _NoteListState extends ConsumerState<_NoteList> {
               ),
             ],
             const SizedBox(height: 20),
-            if (due.isNotEmpty) ...[
-              _buildDue(due),
-              const SizedBox(height: 20),
-            ],
-            if (pages.isEmpty)
-              _buildEmpty(
-                  loading: !loaded && kept.isEmpty,
-                  filtered: kept.isNotEmpty)
-            else
-              for (final page in pages)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: _NoteCard(
-                    page,
-                    words: words,
-                    selected: page.id == widget.openId,
-                    onTap: () => widget.onOpen(page.id),
-                  ),
-                ),
-            if (deleted.isNotEmpty && words.isEmpty)
-              TextButton.icon(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Recently deleted'),
-                onPressed: () =>
-                    showNoteSheet<void>(context, (_) => const _DeletedSheet()),
-              ),
           ],
         ),
-        Positioned(
-          right: 20,
-          bottom: bottom,
-          child: FloatingAdd(label: 'New page', onTap: _create),
-        ),
-      ],
-    );
-  }
+      );
+
+  Widget _pages(
+    List<NotePage> pages,
+    List<(NotePage, NoteTask)> due, {
+    required List<String> words,
+    required Object filter,
+    required bool filtered,
+  }) =>
+      SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Reveal(
+              open: due.isNotEmpty,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: _buildDue(due),
+              ),
+            ),
+          ),
+          if (pages.isEmpty)
+            SliverToBoxAdapter(child: _buildEmpty(filtered: filtered)),
+          SliverItems<NotePage>(
+            // Another choice is another list, which has nothing to open or close.
+            key: ValueKey(filter),
+            items: pages,
+            idOf: (page) => page.id,
+            itemBuilder: (_, page) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _NoteCard(
+                page,
+                words: words,
+                selected: page.id == widget.openId,
+                onTap: () => widget.onOpen(page.id),
+              ),
+            ),
+          ),
+        ],
+      );
 
   Widget _buildSearch() => NeuWell(
         borderRadius: 9999,
@@ -296,13 +347,16 @@ class _NoteListState extends ConsumerState<_NoteList> {
           Text('DUE SOON',
               style:
                   AppTextStyles.labelCaps.copyWith(color: NeuColors.primary)),
-          for (final (page, task) in shown)
-            TaskRow(
-              key: ValueKey('${page.id} ${task.offset}'),
-              page: page,
-              task: task,
-              onOpen: () => widget.onOpen(page.id),
+          ColumnItems(
+            key: ValueKey(_whose),
+            items: shown,
+            idOf: (item) => item.$1.idOf(item.$2),
+            itemBuilder: (_, item) => TaskRow(
+              page: item.$1,
+              task: item.$2,
+              onOpen: () => widget.onOpen(item.$1.id),
             ),
+          ),
           if (due.length > _dueShown)
             TextButton(
               onPressed: () => setState(() => _allDue = !_allDue),
@@ -315,14 +369,7 @@ class _NoteListState extends ConsumerState<_NoteList> {
     );
   }
 
-  Widget _buildEmpty({required bool loading, required bool filtered}) {
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 64),
-        child: Center(
-            child: CircularProgressIndicator(color: NeuColors.primary)),
-      );
-    }
+  Widget _buildEmpty({required bool filtered}) {
     return NeuWell(
       borderRadius: 32,
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),

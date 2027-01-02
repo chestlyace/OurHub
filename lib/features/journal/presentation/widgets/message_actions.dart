@@ -1,9 +1,9 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/theme/motion.dart';
 import '../../domain/chat_message.dart';
 import 'emoji_text.dart';
 import 'message_bubble.dart';
@@ -114,13 +114,12 @@ class _MessageTileState extends ConsumerState<MessageTile> {
       _drag = (_drag + details.delta.dx).clamp(0, _replyDistance + 12);
     });
     if (before < _replyDistance && _drag >= _replyDistance) {
-      HapticFeedback.lightImpact();
+      lightTap();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
     final wide = MediaQuery.sizeOf(context).width >= 600;
     final bubble = GestureDetector(
       onLongPress: _showActions,
@@ -144,7 +143,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
         onHorizontalDragEnd: (_) => _endDrag(),
         onHorizontalDragCancel: _endDrag,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: Motion.fade,
           color: NeuColors.primary
               .withValues(alpha: widget.highlighted ? 0.14 : 0),
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -157,10 +156,10 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                   child: const Icon(Icons.reply, color: NeuColors.primary),
                 ),
               AnimatedContainer(
-                duration: _dragging || still
+                duration: _dragging
                     ? Duration.zero
-                    : const Duration(milliseconds: 150),
-                curve: Curves.easeOut,
+                    : Motion.of(context, Motion.open),
+                curve: Motion.curve,
                 transform: Matrix4.translationValues(_drag, 0, 0),
                 child: LayoutBuilder(
                   builder: (context, constraints) => Row(
