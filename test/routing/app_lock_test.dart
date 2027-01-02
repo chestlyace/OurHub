@@ -256,6 +256,17 @@ void main() {
     expect(find.byType(HomeShell), findsNothing);
   });
 
+  testWidgets('a session that ends takes the recent emoji with it',
+      (tester) async {
+    final container = await openAt(tester, '/', signedIn: true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('recent_emojis', ['😂']);
+    await prefs.remove('access_token');
+    await container.read(authStateProvider.notifier).refresh();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(prefs.containsKey('recent_emojis'), isFalse);
+  });
+
   testWidgets('leaving the couple on another device clears this one',
       (tester) async {
     final container = await openAt(tester, '/',

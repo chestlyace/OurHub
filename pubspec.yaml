@@ -64,6 +64,7 @@ dependencies:
   dart_quill_delta: ^10.8.3
   local_auth: ^3.0.4
   share_plus: ^13.3.1
+  emoji_picker_flutter: 4.5.4
 
 dev_dependencies:
   flutter_test:

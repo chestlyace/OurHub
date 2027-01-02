@@ -26,7 +26,8 @@ import 'widgets/message_list.dart';
 import 'widgets/skeleton_bubbles.dart';
 
 /// Whether the part under the message box covers the place of the tab bar.
-final composerPanelOpenProvider = StateProvider<bool>((ref) => false);
+final composerPanelOpenProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
 
 /// The Journal: one conversation between two people.
 class ChatScreen extends ConsumerStatefulWidget {
@@ -119,6 +120,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       case ReactAction(:final emoji):
         await sync.react(message, emoji);
       case ReplyAction():
+        _composer.currentState?.closePanel();
         setState(() {
           _replyTo = message;
           _editing = null;

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/motion.dart';
 import '../../domain/chat_message.dart';
+import 'emoji_panel.dart';
 import 'emoji_text.dart';
 import 'message_bubble.dart';
 
@@ -62,9 +63,21 @@ class _MessageTileState extends ConsumerState<MessageTile> {
   bool get _isMine => widget.message.authorId == widget.myId;
 
   Future<void> _showActions([Offset? at]) async {
-    final content = _ActionList(
-      message: widget.message,
-      myId: widget.myId,
+    // By the time something is chosen, new messages can have pushed this one
+    // off the screen.
+    final onAction = widget.onAction;
+    final mine = widget.message.reactions[widget.myId];
+    final navigator = Navigator.of(context, rootNavigator: true);
+    var more = false;
+    final content = Builder(
+      builder: (context) => _ActionList(
+        message: widget.message,
+        myId: widget.myId,
+        onMore: () {
+          more = true;
+          Navigator.pop(context);
+        },
+      ),
     );
     final action = at == null
         ? await showModalBottomSheet<MessageAction>(
@@ -95,7 +108,21 @@ class _MessageTileState extends ConsumerState<MessageTile> {
               ),
             ),
           );
-    if (action != null && mounted) widget.onAction(action);
+    if (action != null) onAction(action);
+    if (!more || !navigator.mounted) return;
+    final emoji = await showModalBottomSheet<String>(
+      context: navigator.context,
+      isScrollControlled: true,
+      backgroundColor: NeuColors.surfaceContainerLow,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              12, 12, 12, 12 + MediaQuery.viewInsetsOf(context).bottom),
+          child: EmojiPanel(onEmoji: (emoji) => Navigator.pop(context, emoji)),
+        ),
+      ),
+    );
+    if (emoji != null) onAction(ReactAction(emoji == mine ? null : emoji));
   }
 
   void _endDrag() {
@@ -211,10 +238,17 @@ class _MessageTileState extends ConsumerState<MessageTile> {
 }
 
 class _ActionList extends StatelessWidget {
-  const _ActionList({required this.message, required this.myId});
+  const _ActionList({
+    required this.message,
+    required this.myId,
+    required this.onMore,
+  });
 
   final ChatMessage message;
   final int myId;
+
+  /// Opens all emoji, for another reaction.
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -228,26 +262,26 @@ class _ActionList extends StatelessWidget {
       children: [
         if (!refused)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              for (final emoji in _emojis)
-                InkResponse(
+              for (final emoji in [
+                ..._emojis,
+                if (myReaction != null && !_emojis.contains(myReaction))
+                  myReaction,
+              ])
+                _reaction(
                   onTap: () => choose(
                       ReactAction(emoji == myReaction ? null : emoji)),
-                  radius: 24,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: emoji == myReaction
-                          ? NeuColors.surfaceContainerHighest
-                          : null,
-                    ),
-                    child: EmojiText(emoji, style: const TextStyle(fontSize: 22)),
-                  ),
+                  selected: emoji == myReaction,
+                  child:
+                      EmojiText(emoji, style: const TextStyle(fontSize: 22)),
                 ),
+              _reaction(
+                onTap: onMore,
+                child: const Tooltip(
+                  message: 'More reactions',
+                  child: Icon(Icons.add, color: NeuColors.onSurfaceVariant),
+                ),
+              ),
             ],
           ),
         const SizedBox(height: 4),
@@ -265,6 +299,27 @@ class _ActionList extends StatelessWidget {
       ],
     );
   }
+
+  Widget _reaction({
+    required VoidCallback onTap,
+    bool selected = false,
+    required Widget child,
+  }) =>
+      Expanded(
+        child: InkResponse(
+          onTap: onTap,
+          radius: 24,
+          child: Container(
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? NeuColors.surfaceContainerHighest : null,
+            ),
+            child: child,
+          ),
+        ),
+      );
 
   Widget _item(IconData icon, String label, VoidCallback onTap,
           {Color color = NeuColors.onSurface}) =>

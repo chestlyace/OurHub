@@ -20,6 +20,7 @@ import 'features/auth/presentation/sign_out.dart';
 import 'features/journal/data/chat_background.dart';
 import 'features/journal/data/chat_providers.dart';
 import 'features/journal/presentation/chat_screen.dart';
+import 'features/journal/presentation/widgets/emoji_choices.dart';
 import 'features/news/data/news_providers.dart';
 import 'features/news/domain/news.dart';
 import 'features/notes/data/notes_providers.dart';
@@ -144,6 +145,7 @@ class _AppState extends ConsumerState<App> {
       ref.invalidate(homeTabProvider);
       ref.invalidate(itemToOpenProvider);
       forgetSaved();
+      EmojiChoices.forget();
       router.go('/');
     });
     ref.listen(coupleWithUserProvider, (before, now) {
