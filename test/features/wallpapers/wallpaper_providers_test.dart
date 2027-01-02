@@ -68,6 +68,12 @@ void main() {
   Future<void> settle([int ms = 50]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
+  Future<void> waitForCall(String call) async {
+    for (var i = 0; i < 100 && !server.calls.contains(call); i++) {
+      await settle(10);
+    }
+  }
+
   setUp(() {
     SharedPreferences.setMockInitialValues({'user_id': 7});
     server = AccountServer();
@@ -108,6 +114,7 @@ void main() {
     ));
     final container = open();
     await settle();
+    await waitForCall('GET /journal/media/1/abc');
     expect(server.calls, contains('GET /journal/media/1/abc'));
     expect(container.read(currentWallpaperProvider)?.id, 1);
   });

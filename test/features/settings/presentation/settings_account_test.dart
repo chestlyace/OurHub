@@ -272,6 +272,7 @@ void main() {
       (tester) async {
     final app = await open(tester);
     final store = app.container.read(chatStoreProvider);
+    await store.claim('7:1');
     for (final id in ['one', 'two']) {
       await store.addDraft({
         'client_id': id,

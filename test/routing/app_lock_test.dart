@@ -334,6 +334,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pump();
     expect(title(), before);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('a short message leaves the tabs free', (tester) async {
