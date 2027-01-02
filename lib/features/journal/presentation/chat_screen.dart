@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/providers/couple_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/theme/motion.dart';
 import '../../../shared/widgets/confirm.dart';
 import '../../../shared/widgets/glass_nav_bar.dart';
 import '../../../shared/widgets/neu_button.dart';
@@ -22,6 +23,7 @@ import 'widgets/chat_search.dart';
 import 'widgets/composer.dart';
 import 'widgets/message_actions.dart';
 import 'widgets/message_list.dart';
+import 'widgets/skeleton_bubbles.dart';
 
 /// Whether the part under the message box covers the place of the tab bar.
 final composerPanelOpenProvider = StateProvider<bool>((ref) => false);
@@ -195,17 +197,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
       );
     }
-    final still = MediaQuery.disableAnimationsOf(context);
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close',
       barrierColor: Colors.black45,
-      transitionDuration:
-          still ? Duration.zero : const Duration(milliseconds: 200),
+      transitionDuration: Motion.of(context, Motion.open),
       transitionBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
-            CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+            CurvedAnimation(parent: animation, curve: Motion.curve)),
         child: child,
       ),
       pageBuilder: (context, _, _) => Align(
@@ -272,8 +272,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 error: error,
                 onRetry: () => ref.invalidate(chatSyncProvider),
               ),
-            _ => const Center(
-                child: CircularProgressIndicator(color: NeuColors.primary)),
+            _ => const SkeletonBubbles(),
           },
         ),
         _buildComposer(width < wideWindow),

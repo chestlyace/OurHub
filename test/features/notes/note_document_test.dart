@@ -9,6 +9,24 @@ import 'package:ourhub/features/notes/presentation/note_session.dart';
 
 /// Random typing on two sides, each getting the other's changes now and then.
 void main() {
+  test('a task keeps its name while someone writes above it', () {
+    const task = {'list': 'unchecked'};
+    NotePage page(String above) => NotePage(
+          id: 'a',
+          props: NoteProps(const {}),
+          content: Delta()
+            ..insert('$above\nMilk')
+            ..insert('\n', task)
+            ..insert('Milk')
+            ..insert('\n', task),
+          createdAt: DateTime(2027),
+          updatedAt: DateTime(2027),
+        );
+    List<Object> names(NotePage page) => page.tasks.map(page.idOf).toList();
+    expect(names(page('Shopping')), names(page('Shop')));
+    expect(names(page('Shop')).toSet(), hasLength(2));
+  });
+
   test('two editors end up the same, however their changes cross', () {
     for (var seed = 0; seed < 400; seed++) {
       final random = Random(seed);

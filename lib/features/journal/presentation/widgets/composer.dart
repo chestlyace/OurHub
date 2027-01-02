@@ -489,7 +489,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
       final player = ref.read(voicePlayerProvider);
       if (player.playing) await player.pause();
       await _recorder.start();
-      HapticFeedback.lightImpact();
+      lightTap();
       // Released while the permission prompt was open: no release is coming
       // to stop it, so keep recording hands-free.
       if (mounted && _pressedAt == null) setState(() => _locked = true);
@@ -509,7 +509,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
       HapticFeedback.mediumImpact();
       _cancel();
     } else if (moved.dy < -_lockDistance) {
-      HapticFeedback.lightImpact();
+      lightTap();
       setState(() => _locked = true);
     } else {
       setState(() => _slide = moved.dx.clamp(-_cancelDistance, 0));

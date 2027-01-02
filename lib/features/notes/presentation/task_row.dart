@@ -11,7 +11,7 @@ import '../domain/note_page.dart';
 import 'note_format.dart';
 
 /// An open task outside its page: it can be ticked, and opens the page.
-class TaskRow extends ConsumerWidget {
+class TaskRow extends ConsumerStatefulWidget {
   const TaskRow(
       {super.key, required this.page, required this.task, required this.onOpen});
 
@@ -20,11 +20,29 @@ class TaskRow extends ConsumerWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TaskRow> createState() => _TaskRowState();
+}
+
+class _TaskRowState extends ConsumerState<TaskRow> {
+  /// Shows the check while the row leaves the list.
+  bool _ticked = false;
+
+  @override
+  void didUpdateWidget(TaskRow old) {
+    super.didUpdateWidget(old);
+    // It is back, or was never saved.
+    if (!identical(old.task, widget.task)) _ticked = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TaskRow(:page, :task, :onOpen) = widget;
     final name = task.text.isEmpty ? 'Task' : task.text;
     final small = AppTextStyles.bodyMd
         .copyWith(fontSize: 12, color: NeuColors.onSurfaceVariant);
     void tick() {
+      if (_ticked) return;
+      setState(() => _ticked = true);
       lightTap();
       final sync = ref.read(notesSyncProvider);
       sync?.tick(page, task, done: true);
@@ -36,11 +54,11 @@ class TaskRow extends ConsumerWidget {
       children: [
         Semantics(
           container: true,
-          checked: false,
+          checked: _ticked,
           label: name,
           onTap: tick,
           excludeSemantics: true,
-          child: Pressable(onTap: tick, child: const Tick(done: false)),
+          child: Pressable(onTap: tick, child: Tick(done: _ticked)),
         ),
         Expanded(
           child: Pressable(

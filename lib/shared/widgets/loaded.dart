@@ -7,6 +7,39 @@ import 'neu_card.dart';
 import 'neu_well.dart';
 import 'pressable.dart';
 
+/// The shapes of lines of text that are still loading. They stand still.
+class SkeletonLines extends StatelessWidget {
+  const SkeletonLines({super.key, required this.count, this.gap = 16});
+
+  final int count;
+  final double gap;
+
+  static const height = 12.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            for (var i = 0; i < count; i++)
+              FractionallySizedBox(
+                widthFactor: const [0.5, 0.85, 0.7][i % 3],
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: NeuColors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
 /// The shape of a card that is still loading. It stands still.
 class SkeletonCard extends StatelessWidget {
   const SkeletonCard({super.key, this.height = 104});
@@ -15,17 +48,6 @@ class SkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget line(double width) => FractionallySizedBox(
-          widthFactor: width,
-          alignment: Alignment.centerLeft,
-          child: Container(
-            height: 12,
-            decoration: BoxDecoration(
-              color: NeuColors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(6),
-            ),
-          ),
-        );
     return ExcludeSemantics(
       child: NeuCard(
         padding: const EdgeInsets.all(20),
@@ -36,15 +58,7 @@ class SkeletonCard extends StatelessWidget {
             child: OverflowBox(
               maxHeight: double.infinity,
               alignment: Alignment.topLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var y = 0.0; y < height - 40; y += 28) ...[
-                    if (y > 0) const SizedBox(height: 16),
-                    line(const [0.5, 0.85, 0.7][y ~/ 28 % 3]),
-                  ],
-                ],
-              ),
+              child: SkeletonLines(count: ((height - 40) / 28).ceil()),
             ),
           ),
         ),

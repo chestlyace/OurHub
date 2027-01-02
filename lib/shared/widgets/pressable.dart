@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
+import 'press_scale.dart';
 
 /// Anything that can be tapped: it gives way a little under the finger, has a
 /// name for screen readers, works with the keyboard and is big enough to hit.
@@ -34,13 +34,9 @@ class Pressable extends StatefulWidget {
   State<Pressable> createState() => _PressableState();
 }
 
-class _PressableState extends State<Pressable> {
-  bool _pressed = false;
+class _PressableState extends State<Pressable>
+    with SingleTickerProviderStateMixin, GivesWay {
   bool _focused = false;
-
-  void _press(bool pressed) {
-    if (_pressed != pressed) setState(() => _pressed = pressed);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,15 +63,13 @@ class _PressableState extends State<Pressable> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTapDown: enabled ? (_) => _press(true) : null,
-            onTapUp: enabled ? (_) => _press(false) : null,
-            onTapCancel: enabled ? () => _press(false) : null,
+            onTapDown: enabled ? (_) => press(true) : null,
+            onTapUp: enabled ? (_) => press(false) : null,
+            onTapCancel: enabled ? () => press(false) : null,
             onTap: widget.onTap,
             onLongPress: widget.onLongPress,
-            child: AnimatedScale(
-              scale: _pressed && !Motion.isReduced(context) ? 0.97 : 1,
-              duration: Motion.press,
-              curve: Motion.curve,
+            child: ScaleTransition(
+              scale: pressScale,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                     minWidth: widget.minSize, minHeight: widget.minSize),

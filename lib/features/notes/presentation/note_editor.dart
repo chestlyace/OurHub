@@ -14,6 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../routing/app_lock.dart';
 import '../../../shared/dates.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/theme/motion.dart';
+import '../../../shared/widgets/loaded.dart';
 import '../../../shared/widgets/confirm.dart';
 import '../../../shared/widgets/neu_progress_bar.dart';
 import '../../../shared/widgets/try_save.dart';
@@ -305,10 +307,11 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
     final hidden =
         top + height - view.localToGlobal(Offset(0, view.size.height)).dy;
     if (hidden > 0) {
-      _scroll.animateTo(
+      // Jumps when there is no time to move.
+      _scroll.position.moveTo(
         (_scroll.offset + hidden).clamp(0, _scroll.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOut,
+        duration: Motion.of(context, Motion.open),
+        curve: Motion.curve,
       );
     }
   }
@@ -728,26 +731,35 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
     ref.watch(noteCommentsProvider(widget.pageId));
     final session = _session;
     if (page == null || session == null) {
-      final loading =
-          ref.watch(notesLoadedProvider).valueOrNull != true || page != null;
+      final loading = ref.watch(notesLoadedProvider).valueOrNull != true;
       return Column(
         children: [
           Align(
             alignment: Alignment.centerLeft,
             child: _BackButton(widget.onClose),
           ),
-          Expanded(
-            child: Center(
-              child: loading
-                  ? const CircularProgressIndicator(color: NeuColors.primary)
-                  : Text(
-                      "This page isn't here anymore.",
-                      style: AppTextStyles.bodyMd.copyWith(
-                        color: NeuColors.onSurfaceVariant,
-                      ),
-                    ),
+          // On this device already, so it is about to be there.
+          if (page != null)
+            const SizedBox.shrink()
+          else if (loading)
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Semantics(
+                label: 'Loading',
+                child: const SkeletonLines(count: 8),
+              ),
+            )
+          else
+            Expanded(
+              child: Center(
+                child: Text(
+                  "This page isn't here anymore.",
+                  style: AppTextStyles.bodyMd.copyWith(
+                    color: NeuColors.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ),
-          ),
         ],
       );
     }
@@ -770,7 +782,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _buildText(page, session)),
+                  Expanded(child: FadeIn(child: _buildText(page, session))),
                   if (panel != null)
                     Container(
                       width: 300,

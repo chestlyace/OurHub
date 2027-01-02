@@ -410,7 +410,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       'To do',
       SliverItems<OpenTask>(
         items: tasks.take(_tasksShown).toList(),
-        idOf: (item) => '${item.page.id} ${item.task.offset}',
+        idOf: (item) => item.page.idOf(item.task),
         itemBuilder: (context, item) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: NeuCard(

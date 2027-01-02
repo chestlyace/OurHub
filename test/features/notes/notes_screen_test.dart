@@ -12,8 +12,10 @@ import 'package:ourhub/core/providers/navigation.dart';
 import 'package:ourhub/features/auth/domain/models.dart';
 import 'package:ourhub/features/notes/domain/note_page.dart';
 import 'package:ourhub/features/notes/presentation/note_editor.dart';
+import 'package:ourhub/features/notes/presentation/task_row.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
+import 'package:ourhub/shared/widgets/reveal.dart';
 import 'package:ourhub/shared/widgets/tick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -180,6 +182,36 @@ void main() {
       await tester.tap(find.text('Undo'));
       await settle(tester);
       expect(tasks('a'), [('Visa', false)]);
+    });
+
+    testWidgets('a ticked task shows its check while it closes',
+        (tester) async {
+      final now = DateTime.now();
+      final day = '${now.year}-${'${now.month}'.padLeft(2, '0')}-'
+          '${'${now.day}'.padLeft(2, '0')}';
+      final delta = Delta();
+      for (final name in ['Visa', 'Bags']) {
+        delta
+          ..insert('$name ')
+          ..insert({'due': day})
+          ..insert('\n', todo);
+      }
+      server.change('a', delta: delta, props: {'title': 'Trip'});
+      await start(tester);
+      Finder tick(String name) => find.descendant(
+          of: find.ancestor(
+              of: find.text(name), matching: find.byType(TaskRow)),
+          matching: find.byType(Tick));
+      final rows = find.byType(ColumnItems<(NotePage, NoteTask)>);
+      final height = tester.getSize(rows).height;
+      await tester.tap(tick('Visa'));
+      await tester.pump();
+      expect(tester.widget<Tick>(tick('Visa')).done, isTrue);
+      expect(tester.widget<Tick>(tick('Bags')).done, isFalse);
+      await settle(tester);
+      expect(find.descendant(of: rows, matching: find.text('Visa')),
+          findsNothing);
+      expect(tester.getSize(rows).height, height / 2);
     });
 
     testWidgets('says who is writing', (tester) async {

@@ -112,6 +112,16 @@ class SliverItems<T> extends StatefulWidget {
   State<SliverItems<T>> createState() => _SliverItemsState<T>();
 }
 
+/// The same for a few rows inside a card, which are all built.
+class ColumnItems<T> extends SliverItems<T> {
+  const ColumnItems({
+    super.key,
+    required super.items,
+    required super.idOf,
+    required super.itemBuilder,
+  });
+}
+
 class _Row<T> {
   _Row(this.id, this.item, {this.appears = false});
 
@@ -158,26 +168,33 @@ class _SliverItemsState<T> extends State<SliverItems<T>> {
     if (mounted) setState(() => _rows.remove(row));
   }
 
+  Widget _build(BuildContext context, _Row<T> row) {
+    final appears = row.appears;
+    row.appears = false;
+    return Reveal(
+      key: ValueKey(row.id),
+      open: !row.leaves,
+      appears: appears,
+      onClosed: row.leaves ? () => _closed(row) : null,
+      child: widget.itemBuilder(context, row.item),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget is ColumnItems<T>) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final row in _rows) _build(context, row)],
+      );
+    }
     return SliverList.builder(
       itemCount: _rows.length,
       findChildIndexCallback: (key) {
         final index = _rows.indexWhere((row) => ValueKey(row.id) == key);
         return index == -1 ? null : index;
       },
-      itemBuilder: (context, i) {
-        final row = _rows[i];
-        final appears = row.appears;
-        row.appears = false;
-        return Reveal(
-          key: ValueKey(row.id),
-          open: !row.leaves,
-          appears: appears,
-          onClosed: row.leaves ? () => _closed(row) : null,
-          child: widget.itemBuilder(context, row.item),
-        );
-      },
+      itemBuilder: (context, i) => _build(context, _rows[i]),
     );
   }
 }
