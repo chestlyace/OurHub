@@ -23,7 +23,7 @@ class StreakBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.local_fire_department,
+            Icon(Icons.local_fire_department,
                 size: 18, color: NeuColors.tertiary),
             const SizedBox(width: 4),
             ClipRect(

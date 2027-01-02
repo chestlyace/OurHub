@@ -401,7 +401,7 @@ class SendButton extends StatelessWidget {
         onTap: onTap,
         label: 'Send',
         color: NeuColors.primary,
-        child: const Icon(Icons.send, size: 20, color: NeuColors.onPrimary),
+        child: Icon(Icons.send, size: 20, color: NeuColors.onPrimary),
       );
 }
 
@@ -433,7 +433,7 @@ class _ContextBar extends StatelessWidget {
                   ),
                   QuotedMessage(
                     text: describe(message),
-                    color: favoriteColor(message.authorColor),
+                    color: favoriteInk(message.authorColor),
                   ),
                 ],
               ),
@@ -604,7 +604,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
           IconButton(
             onPressed: _cancel,
             tooltip: 'Delete recording',
-            icon: const Icon(Icons.delete_outline, color: NeuColors.error),
+            icon: Icon(Icons.delete_outline, color: NeuColors.error),
           ),
           const SizedBox(width: 4),
         ],
@@ -648,7 +648,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
                       height: 48,
                       decoration: neuExtrudedCircle(
                           color: NeuColors.primary, spread: 3, blur: 6),
-                      child: const Icon(Icons.mic, color: NeuColors.onPrimary),
+                      child: Icon(Icons.mic, color: NeuColors.onPrimary),
                     ),
                   ),
                 ),
@@ -669,7 +669,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
         height: 46,
         child: Row(
           children: [
-            const Icon(Icons.circle, size: 10, color: NeuColors.error),
+            Icon(Icons.circle, size: 10, color: NeuColors.error),
             const SizedBox(width: 10),
             Text(
               formatLength(recorder.elapsed),

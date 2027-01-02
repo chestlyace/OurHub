@@ -9,6 +9,7 @@ import '../data/chat_providers.dart';
 import '../data/photo_picker.dart';
 import '../domain/chat_message.dart';
 import '../../../shared/dates.dart';
+import '../../wallpapers/presentation/wallpaper_backdrop.dart';
 import 'widgets/composer.dart';
 import 'widgets/emoji_text.dart';
 import 'widgets/mood_chips.dart';
@@ -83,7 +84,7 @@ class _LongEntryScreenState extends ConsumerState<LongEntryScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard',
+            child: Text('Discard',
                 style: TextStyle(color: NeuColors.error)),
           ),
         ],
@@ -99,90 +100,92 @@ class _LongEntryScreenState extends ConsumerState<LongEntryScreen> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _close();
       },
-      child: Scaffold(
-        backgroundColor: NeuColors.background,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        NeuButton(
-                          onTap: _close,
-                          label: 'Close',
-                          child: const Icon(Icons.close,
-                              color: NeuColors.onSurface),
-                        ),
-                        const SizedBox(width: 16),
-                        Text('Long entry',
-                            style: AppTextStyles.headlineLgMobile
-                                .copyWith(color: NeuColors.onSurface)),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    MoodChips(
-                      selected: _mood,
-                      onChanged: (mood) => setState(() => _mood = mood),
-                    ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: NeuWell(
-                        borderRadius: 24,
-                        padding: const EdgeInsets.all(20),
-                        child: TextField(
-                          controller: _text,
-                          autofocus: true,
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                          textCapitalization: TextCapitalization.sentences,
-                          inputFormatters: [
-                            LengthLimitingTextInputFormatter(maxMessageLength),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          style: AppTextStyles.bodyLg
-                              .copyWith(color: NeuColors.onSurface),
-                          decoration: InputDecoration.collapsed(
-                            hintText: "What's on your mind?",
-                            hintStyle: AppTextStyles.bodyLg
-                                .copyWith(color: NeuColors.onSurfaceVariant),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_photos.isNotEmpty)
-                      PhotoStrip(
-                        photos: _photos,
-                        onRemove: (i) => setState(() => _photos.removeAt(i)),
-                      ),
-                    RecordingBar(
-                      onRecorded: (voice) => setState(() => _voice = voice),
-                      showMic: _isEmpty || _voice == null && _text.text.isEmpty,
-                      action: SendButton(onTap: _send),
-                      child: Row(
+      child: WallpaperBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          IconButton(
-                            onPressed: _addPhotos,
-                            tooltip: 'Add photos',
-                            icon: const Icon(Icons.image_outlined),
+                          NeuButton(
+                            onTap: _close,
+                            label: 'Close',
+                            child: Icon(Icons.close,
+                                color: NeuColors.onSurface),
                           ),
-                          if (_voice case final voice?)
-                            InputChip(
-                              avatar: const Icon(Icons.mic, size: 16),
-                              label: Text(
-                                  'Voice note ${formatLength(voice.voice!.duration)}'),
-                              onDeleted: () => setState(() => _voice = null),
-                            ),
+                          const SizedBox(width: 16),
+                          Text('Long entry',
+                              style: AppTextStyles.headlineLgMobile
+                                  .copyWith(color: NeuColors.onSurface)),
                         ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      MoodChips(
+                        selected: _mood,
+                        onChanged: (mood) => setState(() => _mood = mood),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: NeuWell(
+                          borderRadius: 24,
+                          padding: const EdgeInsets.all(20),
+                          child: TextField(
+                            controller: _text,
+                            autofocus: true,
+                            maxLines: null,
+                            expands: true,
+                            textAlignVertical: TextAlignVertical.top,
+                            textCapitalization: TextCapitalization.sentences,
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(maxMessageLength),
+                            ],
+                            onChanged: (_) => setState(() {}),
+                            style: AppTextStyles.bodyLg
+                                .copyWith(color: NeuColors.onSurface),
+                            decoration: InputDecoration.collapsed(
+                              hintText: "What's on your mind?",
+                              hintStyle: AppTextStyles.bodyLg
+                                  .copyWith(color: NeuColors.onSurfaceVariant),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_photos.isNotEmpty)
+                        PhotoStrip(
+                          photos: _photos,
+                          onRemove: (i) => setState(() => _photos.removeAt(i)),
+                        ),
+                      RecordingBar(
+                        onRecorded: (voice) => setState(() => _voice = voice),
+                        showMic: _isEmpty || _voice == null && _text.text.isEmpty,
+                        action: SendButton(onTap: _send),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              onPressed: _addPhotos,
+                              tooltip: 'Add photos',
+                              icon: const Icon(Icons.image_outlined),
+                            ),
+                            if (_voice case final voice?)
+                              InputChip(
+                                avatar: const Icon(Icons.mic, size: 16),
+                                label: Text(
+                                    'Voice note ${formatLength(voice.voice!.duration)}'),
+                                onDeleted: () => setState(() => _voice = null),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

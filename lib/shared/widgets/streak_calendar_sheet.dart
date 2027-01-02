@@ -287,7 +287,7 @@ class _StreakCalendarViewState extends State<StreakCalendarView> {
             spacing: 16,
             runSpacing: 4,
             children: [
-              for (final (color, text) in const [
+              for (final (color, text) in [
                 (NeuColors.primary, 'Both of you'),
                 (NeuColors.tertiary, 'One of you'),
               ])

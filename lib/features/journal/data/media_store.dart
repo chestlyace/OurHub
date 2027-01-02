@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
@@ -66,11 +67,14 @@ final mediaStoreProvider = Provider<MediaStore>((ref) =>
 /// A photo of the chat, kept in Flutter's image cache like any other.
 @immutable
 class ChatImage extends ImageProvider<ChatImage> {
-  const ChatImage(this.media, this.ref, this.variant);
+  const ChatImage(this.media, this.ref, this.variant, {this.covers});
 
   final MediaStore media;
   final String ref;
   final MediaVariant variant;
+
+  /// It is made smaller only as long as both sides stay this long, in pixels.
+  final int? covers;
 
   /// Photos from before sizes were limited can be very large.
   static const _maxPixels = {MediaVariant.preview: 960};
@@ -89,8 +93,15 @@ class ChatImage extends ImageProvider<ChatImage> {
       final limit = _maxPixels[variant];
       return await decode(
         await ui.ImmutableBuffer.fromUint8List(bytes),
-        getTargetSize: (width, height) => ui.TargetImageSize(
-            width: limit != null && width > limit ? limit : null),
+        getTargetSize: (width, height) {
+          if (covers case final side? when side < min(width, height)) {
+            return width < height
+                ? ui.TargetImageSize(width: side)
+                : ui.TargetImageSize(height: side);
+          }
+          return ui.TargetImageSize(
+              width: limit != null && width > limit ? limit : null);
+        },
       );
     } catch (_) {
       // Otherwise the failure would be remembered and never tried again.
@@ -105,8 +116,9 @@ class ChatImage extends ImageProvider<ChatImage> {
       other is ChatImage &&
       other.media == media &&
       other.ref == ref &&
-      other.variant == variant;
+      other.variant == variant &&
+      other.covers == covers;
 
   @override
-  int get hashCode => Object.hash(media, ref, variant);
+  int get hashCode => Object.hash(media, ref, variant, covers);
 }

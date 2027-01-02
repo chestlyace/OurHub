@@ -128,7 +128,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
             : CircleAvatar(
                 backgroundColor: favoriteColor(hex),
                 child: chosen
-                    ? const Icon(Icons.check, color: NeuColors.background)
+                    ? Icon(Icons.check, color: inkOn(favoriteColor(hex)))
                     : null,
               ),
       ),

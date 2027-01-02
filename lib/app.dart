@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_quill/flutter_quill.dart'
     show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,7 @@ import 'routing/app_router.dart';
 import 'shared/dates.dart';
 import 'shared/theme/app_theme.dart';
 import 'shared/theme/motion.dart';
+import 'shared/theme/theme_choice.dart';
 import 'shared/widgets/glass_nav_bar.dart';
 import 'features/auth/presentation/sign_out.dart';
 import 'features/journal/data/chat_background.dart';
@@ -29,6 +31,7 @@ import 'features/notes/presentation/notes_screen.dart';
 import 'features/calendar/presentation/calendar_screen.dart';
 import 'features/spiritual_life/presentation/spiritual_life_screen.dart';
 import 'features/today/presentation/today_screen.dart';
+import 'features/wallpapers/presentation/wallpaper_backdrop.dart';
 
 class App extends ConsumerStatefulWidget {
   const App({super.key});
@@ -37,13 +40,15 @@ class App extends ConsumerStatefulWidget {
   ConsumerState<App> createState() => _AppState();
 }
 
-class _AppState extends ConsumerState<App> {
+class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    NeuColors.isLight = _wantsLight;
     _lifecycle = AppLifecycleListener(
       onHide: () {
         ref.read(appLockProvider).hidden();
@@ -65,6 +70,29 @@ class _AppState extends ConsumerState<App> {
           .addPostFrameCallback((_) => _openTapped(notification));
     }
     ref.read(pushBrowserProvider).onTap(_openTapped);
+  }
+
+  bool get _wantsLight => ref
+      .read(themeChoiceProvider)
+      .isLight(WidgetsBinding.instance.platformDispatcher.platformBrightness);
+
+  @override
+  void didChangePlatformBrightness() => _updateTheme();
+
+  /// Widgets and painters read [NeuColors] without being told when it changes,
+  /// so all of them are built and painted again. They keep their state.
+  void _updateTheme() {
+    if (NeuColors.isLight == _wantsLight) return;
+    NeuColors.isLight = _wantsLight;
+    void rebuild(Element element) {
+      element.markNeedsBuild();
+      if (element is RenderObjectElement) {
+        element.renderObject.markNeedsPaint();
+      }
+      element.visitChildren(rebuild);
+    }
+
+    rebuild(context as Element);
   }
 
   void _openTapped(String? notification) {
@@ -130,6 +158,7 @@ class _AppState extends ConsumerState<App> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -137,6 +166,7 @@ class _AppState extends ConsumerState<App> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
+    ref.listen(themeChoiceProvider, (_, _) => _updateTheme());
     ref.listen(authStateProvider, (_, auth) {
       if (auth.isLoading || auth.isAuthenticated) return;
       ref.read(appLockProvider).signedOut();
@@ -184,19 +214,23 @@ class _AppState extends ConsumerState<App> {
       ],
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
-          // Flutter can't tell in a browser.
-          data: media.copyWith(alwaysUse24HourFormat: uses24Hours),
-          child: media.size.width < wideWindow
-              ? child!
-              : _snackBars(context, (theme) => theme.copyWith(width: 440),
-                  child: child!),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemBars(NeuColors.background),
+          child: MediaQuery(
+            // Flutter can't tell in a browser.
+            data: media.copyWith(alwaysUse24HourFormat: uses24Hours),
+            child: media.size.width < wideWindow
+                ? child!
+                : _snackBars(context, (theme) => theme.copyWith(width: 440),
+                    child: child!),
+          ),
         );
       },
       title: 'Twofold',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark,
-      themeMode: ThemeMode.dark,
+      color: NeuColors.background,
+      theme: AppTheme.current,
+      themeAnimationDuration: Duration.zero,
       routerConfig: router,
     );
   }
@@ -242,43 +276,45 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       onTap: (tab) => ref.read(homeTabProvider.notifier).state = tab,
     );
     final shell = Scaffold(
-      backgroundColor: NeuColors.background,
-      body: Stack(
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: wide ? 112 : 0,
-                child: wide
-                    ? SafeArea(
-                        right: false,
-                        child: Center(
-                          child: SingleChildScrollView(child: bar),
-                        ),
-                      )
-                    : null,
-              ),
-              Expanded(
-                child: IndexedStack(
-                  index: tab.index,
-                  children: [
-                    for (final tab in HomeTab.values)
-                      _opened.contains(tab)
-                          ? _screen(tab, media.viewInsets.bottom)
-                          : const SizedBox.shrink(),
-                  ],
+      body: WallpaperBackdrop(
+        journal: tab == HomeTab.journal,
+        child: Stack(
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: wide ? 112 : 0,
+                  child: wide
+                      ? SafeArea(
+                          right: false,
+                          child: Center(
+                            child: SingleChildScrollView(child: bar),
+                          ),
+                        )
+                      : null,
                 ),
-              ),
-            ],
-          ),
-          if (tabsBelow)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: media.padding.bottom + 16,
-              child: Center(child: bar),
+                Expanded(
+                  child: IndexedStack(
+                    index: tab.index,
+                    children: [
+                      for (final tab in HomeTab.values)
+                        _opened.contains(tab)
+                            ? _screen(tab, media.viewInsets.bottom)
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ],
             ),
-        ],
+            if (tabsBelow)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: media.padding.bottom + 16,
+                child: Center(child: bar),
+              ),
+          ],
+        ),
       ),
     );
     return _snackBars(

@@ -39,7 +39,7 @@ class CardPainter extends CustomPainter {
     if (size.width < side || size.height < side) {
       return _paintWhole(canvas, Offset.zero, size);
     }
-    final picture = _pictures.find((radius, color, pixelRatio), () {
+    final picture = _pictures.find((radius, color, pixelRatio, NeuColors.isLight), () {
       final recorder = ui.PictureRecorder();
       _paintWhole(Canvas(recorder)..scale(pixelRatio),
           const Offset(_margin, _margin), Size.square(side));
@@ -74,7 +74,7 @@ class CardPainter extends CustomPainter {
       old.pixelRatio != pixelRatio;
 }
 
-typedef _Kind = (double radius, Color color, double pixelRatio);
+typedef _Kind = (double radius, Color color, double pixelRatio, bool light);
 
 class _CardPictures extends ChangeNotifier {
   final _ready = <_Kind, ui.Image>{};

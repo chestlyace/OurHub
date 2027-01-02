@@ -21,6 +21,19 @@
   <link rel="manifest" href="manifest.json">
   <title>Twofold</title>
   <style>html, body { background: #131313; }</style>
+  <script>
+    // Until the app has loaded. Kept there by lib/shared/theme/theme_choice.dart.
+    try {
+      const theme = JSON.parse(localStorage.getItem('flutter.theme'));
+      if (theme === 'light' ||
+          theme === 'device' && matchMedia('(prefers-color-scheme: light)').matches) {
+        const color = '#ECEDF1';
+        document.querySelector('meta[name=theme-color]').content = color;
+        document.querySelector('meta[name=color-scheme]').content = 'light';
+        document.write(`<style>html, body { background: ${color}; }</style>`);
+      }
+    } catch (_) {}
+  </script>
 </head>
 <body>
   <script>

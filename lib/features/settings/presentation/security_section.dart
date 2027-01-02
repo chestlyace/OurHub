@@ -12,8 +12,8 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/data/biometrics.dart';
 import '../../auth/presentation/recovery_code_screen.dart';
 import '../../couples/presentation/change_pin_dialog.dart';
-import 'lock_delay_sheet.dart';
 import 'password_dialogs.dart';
+import 'widgets/choice_sheet.dart';
 import 'widgets/settings_group.dart';
 
 class SecuritySection extends ConsumerWidget {
@@ -54,9 +54,30 @@ class SecuritySection extends ConsumerWidget {
     if (context.mounted) await _showRecoveryCode(context, code);
   }
 
+  Future<void> _chooseLockDelay(BuildContext context, WidgetRef ref) async {
+    final delay = await chooseOne(
+      context,
+      title: 'Lock after',
+      about: 'How long Twofold can be out of sight before it asks for the PIN. '
+          '“Immediately” also asks after you pick a photo.',
+      choices: {
+        for (final minutes in const [0, 1, 2, 5, 15])
+          Duration(minutes: minutes): _delayName(Duration(minutes: minutes)),
+      },
+      selected: ref.read(lockDelayProvider),
+    );
+    if (delay != null) await ref.read(lockDelayProvider.notifier).set(delay);
+  }
+
+  static String _delayName(Duration delay) => switch (delay.inMinutes) {
+        0 => 'Immediately',
+        1 => '1 minute',
+        final minutes => '$minutes minutes',
+      };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return SettingsGroup(title: 'Security', rows: [
+    return SettingsGroup(rows: [
       SettingsRow(
         title: 'Change PIN',
         about: 'You both open Twofold with it',
@@ -71,8 +92,8 @@ class SecuritySection extends ConsumerWidget {
         ),
       SettingsRow(
         title: 'Lock after',
-        about: lockDelayName(ref.watch(lockDelayProvider)),
-        onTap: () => LockDelaySheet.show(context),
+        about: _delayName(ref.watch(lockDelayProvider)),
+        onTap: () => _chooseLockDelay(context, ref),
       ),
       SettingsRow(
         title: 'Change password',

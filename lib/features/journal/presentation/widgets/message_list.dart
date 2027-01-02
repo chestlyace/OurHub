@@ -10,6 +10,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/motion.dart';
 import '../../../../shared/widgets/loaded.dart';
 import '../../../../shared/widgets/neu_button.dart';
+import '../../../../shared/widgets/neu_card.dart';
 import '../../data/chat_providers.dart';
 import '../../data/chat_sync.dart';
 import '../../domain/chat_message.dart';
@@ -370,6 +371,8 @@ class MessageListState extends ConsumerState<MessageList> {
       return Center(
         child: TextButton(
           onPressed: _loadOlder,
+          style: TextButton.styleFrom(
+              backgroundColor: NeuColors.surfaceContainerLow),
           child: const Text('Could not load older messages. Try again'),
         ),
       );
@@ -435,7 +438,7 @@ class _ToNewest extends ConsumerWidget {
         label:
             unread == 0 ? 'Go to the newest message' : '$unread new messages',
         color: NeuColors.surfaceContainerHigh,
-        child: const Icon(Icons.keyboard_arrow_down,
+        child: Icon(Icons.keyboard_arrow_down,
             color: NeuColors.onSurface),
       ),
     );
@@ -449,27 +452,30 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.auto_stories_outlined,
-                  size: 56,
-                  color: NeuColors.onSurfaceVariant.withValues(alpha: 0.4)),
-              const SizedBox(height: 16),
-              Text(
-                'This is the start of your journal',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.headlineSm
-                    .copyWith(color: NeuColors.onSurfaceVariant),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Say good morning. When you both write on a day, your streak grows.',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodyMd
-                    .copyWith(color: NeuColors.onSurfaceVariant),
-              ),
-            ],
+          child: NeuCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_stories_outlined,
+                    size: 56,
+                    color: NeuColors.onSurfaceVariant.withValues(alpha: 0.4)),
+                const SizedBox(height: 16),
+                Text(
+                  'This is the start of your journal',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.headlineSm
+                      .copyWith(color: NeuColors.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Say good morning. When you both write on a day, your streak grows.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMd
+                      .copyWith(color: NeuColors.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
         ),
       );

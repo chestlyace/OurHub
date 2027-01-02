@@ -101,10 +101,10 @@ class GlassNavBar extends ConsumerWidget {
           constraints: BoxConstraints(maxWidth: horizontal ? 420 : 88),
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: NeuColors.surface.withValues(alpha: 0.6),
+            color: NeuColors.surface.withValues(alpha: 0.8),
             borderRadius: BorderRadius.circular(32),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: NeuColors.cardEdge,
             ),
           ),
           child: horizontal

@@ -276,7 +276,7 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
           NeuButton(
             label: 'Close',
             onTap: () => Navigator.pop(context),
-            child: const Icon(Icons.close, color: NeuColors.onSurface),
+            child: Icon(Icons.close, color: NeuColors.onSurface),
           ),
           Expanded(
             child: Semantics(
@@ -295,7 +295,7 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
             NeuButton(
               label: 'Delete event',
               onTap: _delete,
-              child: const Icon(Icons.delete_outline, color: NeuColors.error),
+              child: Icon(Icons.delete_outline, color: NeuColors.error),
             ),
         ],
       );
@@ -414,10 +414,11 @@ class _EventFormSheetState extends ConsumerState<EventFormSheet> {
         ),
       );
 
-  Widget _note(String text, {Color color = NeuColors.onSurfaceVariant}) =>
-      Semantics(
+  Widget _note(String text, {Color? color}) => Semantics(
         liveRegion: color == NeuColors.error,
-        child: Text(text, style: AppTextStyles.bodyMd.copyWith(color: color)),
+        child: Text(text,
+            style: AppTextStyles.bodyMd
+                .copyWith(color: color ?? NeuColors.onSurfaceVariant)),
       );
 
   Widget _toggle(String label, bool value, ValueChanged<bool> onChanged) =>

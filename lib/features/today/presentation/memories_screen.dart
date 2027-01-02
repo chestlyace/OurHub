@@ -105,7 +105,7 @@ class _Memory extends StatelessWidget {
           if (message.voiceRef != null) ...[
             const SizedBox(height: 12),
             VoiceNote(
-                message: message, color: favoriteColor(message.authorColor)),
+                message: message, color: favoriteInk(message.authorColor)),
           ],
           if (message.text.isNotEmpty) ...[
             const SizedBox(height: 12),

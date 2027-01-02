@@ -19,6 +19,8 @@ from push.reminders import run_reminders
 from push.router import push_router
 from questions.router import questions_router
 from reading.router import reading_router
+from wallpapers.router import wallpapers_router
+from wallpapers.store import run_cleanup as run_wallpaper_cleanup
 from config import settings
 from database import init_pool, close_pool
 from db.migrate import run_migrations
@@ -37,6 +39,7 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(run_reminders(pool)))
     if settings.media_enabled:
         tasks.append(asyncio.create_task(run_purge(pool)))
+        tasks.append(asyncio.create_task(run_wallpaper_cleanup(pool)))
     yield
     for task in tasks:
         task.cancel()
@@ -62,4 +65,5 @@ app.include_router(prayer_router)
 app.include_router(push_router)
 app.include_router(questions_router)
 app.include_router(reading_router)
+app.include_router(wallpapers_router)
 app.websocket("/ws/journal")(ws_journal)

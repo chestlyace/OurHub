@@ -787,7 +787,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
                     Container(
                       width: 300,
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         border: Border(
                           left: BorderSide(
                             color: NeuColors.surfaceContainerHigh,
@@ -1023,7 +1023,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
     required _Panel? panel,
   }) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: NeuColors.surfaceContainerLow,
         border: Border(top: BorderSide(color: NeuColors.surfaceContainerHigh)),
       ),
@@ -1245,7 +1245,7 @@ class _TitleFieldState extends State<_TitleField> {
     style: AppTextStyles.headlineLg.copyWith(color: NeuColors.onSurface),
     decoration: InputDecoration(
       hintText: 'Title',
-      hintStyle: AppTextStyles.headlineLg.copyWith(color: NeuColors.outline),
+      hintStyle: AppTextStyles.headlineLg.copyWith(color: NeuColors.onSurfaceVariant),
       border: InputBorder.none,
       isCollapsed: true,
       counterText: '',
@@ -1430,7 +1430,7 @@ class _TaskLeading extends StatelessWidget {
                       ..onDragCancel = onDragCancel,
                   ),
             },
-            child: const MouseRegion(
+            child: MouseRegion(
               cursor: SystemMouseCursors.grab,
               child: SizedBox(
                 width: 24,
@@ -1438,7 +1438,7 @@ class _TaskLeading extends StatelessWidget {
                 child: Icon(
                   Icons.drag_indicator,
                   size: 18,
-                  color: NeuColors.outline,
+                  color: NeuColors.onSurfaceVariant,
                 ),
               ),
             ),
@@ -1458,7 +1458,7 @@ class _TaskLeading extends StatelessWidget {
                 child: Icon(
                   done ? Icons.check_box : Icons.check_box_outline_blank,
                   size: 22,
-                  color: done ? NeuColors.primary : NeuColors.outline,
+                  color: done ? NeuColors.primary : NeuColors.onSurfaceVariant,
                 ),
               ),
             ),

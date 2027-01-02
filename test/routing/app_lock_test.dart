@@ -22,6 +22,9 @@ import 'package:ourhub/core/services/reminder_service.dart';
 import 'package:ourhub/features/auth/presentation/pairing_screen.dart';
 import 'package:ourhub/routing/app_lock.dart';
 import 'package:ourhub/routing/app_router.dart';
+import 'package:ourhub/features/today/presentation/today_screen.dart';
+import 'package:ourhub/shared/theme/app_theme.dart';
+import 'package:ourhub/shared/theme/theme_choice.dart';
 import 'package:ourhub/shared/widgets/glass_nav_bar.dart';
 
 import '../support/account_app.dart' show FakeBiometrics;
@@ -302,6 +305,35 @@ void main() {
     }
     expect(container.read(currentPartnerProvider)?.name, 'Ben');
     expect(find.byType(HomeShell), findsOneWidget);
+  });
+
+  testWidgets('another theme changes what is open, which keeps its state',
+      (tester) async {
+    addTearDown(() => NeuColors.isLight = false);
+    final container =
+        await openAt(tester, '/', signedIn: true, biometrics: FakeBiometrics());
+    final shell = tester.state(find.byType(HomeShell));
+    Color title() => tester
+        .widget<Text>(find
+            .descendant(
+                of: find.byType(TodayScreen), matching: find.text('Today'))
+            .first)
+        .style!
+        .color!;
+    final before = title();
+    await container.read(themeChoiceProvider.notifier).set(ThemeChoice.light);
+    await tester.pump();
+    expect(title(), isNot(before));
+    expect(Theme.of(tester.element(find.byType(HomeShell))).brightness,
+        Brightness.light);
+    expect(tester.state(find.byType(HomeShell)), same(shell));
+
+    await container.read(themeChoiceProvider.notifier).set(ThemeChoice.device);
+    expect(NeuColors.isLight, isTrue);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pump();
+    expect(title(), before);
   });
 
   testWidgets('a short message leaves the tabs free', (tester) async {

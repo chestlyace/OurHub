@@ -40,7 +40,7 @@ class _MoodMonthState extends ConsumerState<MoodMonth> {
               NeuButton(
                 label: 'Previous month',
                 onTap: () => _move(-1),
-                child: const Icon(Icons.chevron_left,
+                child: Icon(Icons.chevron_left,
                     color: NeuColors.onSurface),
               ),
               Expanded(

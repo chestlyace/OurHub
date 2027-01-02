@@ -17,6 +17,8 @@ _TABLES = {
     "daily_answers": ("question", "couple_id", None),
     "couple_members": ("couple", "couple_id", None),
     "couples": ("couple", "id", None),
+    "wallpapers": ("wallpaper", "couple_id", None),
+    "couple_wallpaper": ("wallpaper", "couple_id", None),
 }
 # A couple's row also counts its messages and notes.
 _EVENTS = {"couples": "UPDATE OF timezone, invite_code, accent_color"}

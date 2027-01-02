@@ -700,3 +700,54 @@ class PushSubscriptionCreate(BaseModel):
 
 class PushSubscriptionDelete(BaseModel):
     endpoint: str
+
+
+NeededDim = Annotated[int, Field(ge=40, le=90)]
+Focus = Annotated[float, Field(ge=-1, le=1)]
+
+
+class NewWallpaper(BaseModel):
+    ref: str = Field(max_length=200)
+    min_dim: NeededDim = 40
+    min_dim_light: NeededDim = 40
+
+
+class AddWallpapersRequest(BaseModel):
+    pictures: List[NewWallpaper] = Field(min_length=1, max_length=10)
+
+
+class UpdateWallpapersRequest(BaseModel):
+    """Without current_id it stays; None is the plain background."""
+
+    current_id: int | None = None
+    every: Literal["never", "daily", "weekly"] | None = None
+
+
+class OrderWallpapersRequest(BaseModel):
+    ids: List[int] = Field(max_length=100)
+
+
+class UpdateWallpaperRequest(BaseModel):
+    dim: int | None = Field(None, ge=0, le=90)
+    focus_x: Focus | None = None
+    focus_y: Focus | None = None
+
+
+class WallpaperResponse(BaseModel):
+    id: int
+    ref: str
+    added_by: int | None
+    dim: int
+    min_dim: int
+    min_dim_light: int
+    focus_x: float
+    focus_y: float
+
+
+class WallpapersResponse(BaseModel):
+    """[changes] are the times at which the pictures after the current one begin."""
+
+    current_id: int | None
+    every: str
+    changes: List[datetime]
+    pictures: List[WallpaperResponse]

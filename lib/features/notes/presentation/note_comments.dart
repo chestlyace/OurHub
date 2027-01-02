@@ -110,7 +110,7 @@ class _Quote extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.only(left: 10),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: NeuColors.tertiary, width: 3)),
         ),
         child: Text(

@@ -128,7 +128,7 @@ class _PageLink extends ConsumerWidget {
     final gone = page == null || page.props.deleted;
     return _Tag(
       label: gone ? 'Deleted page' : page.title,
-      color: gone ? NeuColors.outline : NeuColors.primary,
+      color: gone ? NeuColors.onSurfaceVariant : NeuColors.primary,
       icon: noteIcon(page?.props.kind ?? ''),
       onTap: gone ? null : onTap,
     );

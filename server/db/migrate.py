@@ -2,6 +2,7 @@ import asyncpg
 
 from db.changes import CHANGES_SQL
 from db.notes import NOTES_SQL, copy_goals
+from wallpapers.starters import WALLPAPERS_SQL
 
 MIGRATION_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -428,4 +429,5 @@ async def run_migrations(db_pool: asyncpg.Pool) -> None:
         await conn.execute(_MIGRATE_READING_FIRST_CHAPTER)
         await conn.execute(_MIGRATE_POINT_DAYS)
         await conn.execute(_MIGRATE_QUESTIONS_AND_NEWS)
+        await conn.execute(WALLPAPERS_SQL)
         await conn.execute(CHANGES_SQL)

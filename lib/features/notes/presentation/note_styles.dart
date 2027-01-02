@@ -25,10 +25,10 @@ DefaultStyles noteStyles(BuildContext context) {
     h3: block(AppTextStyles.headlineSm.copyWith(color: NeuColors.onSurface),
         top: 14, bottom: 4),
     placeHolder:
-        block(text.copyWith(color: NeuColors.outline)),
+        block(text.copyWith(color: NeuColors.onSurfaceVariant)),
     quote: block(
       text.copyWith(color: NeuColors.onSurfaceVariant),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border:
             Border(left: BorderSide(color: NeuColors.outlineVariant, width: 3)),
       ),
@@ -49,7 +49,7 @@ DefaultStyles noteStyles(BuildContext context) {
             usual.left - text.fontSize! * 2 + taskLeadingWidth, usual.right);
       },
     ),
-    link: const TextStyle(
+    link: TextStyle(
         color: NeuColors.primary, decoration: TextDecoration.underline),
     bold: const TextStyle(fontWeight: FontWeight.w700),
   );
@@ -60,10 +60,10 @@ TextStyle noteTextStyle(Attribute attribute,
     {required Set<String> openComments}) {
   switch (attribute.key) {
     case 'list' when attribute.value == 'checked':
-      return const TextStyle(
-        color: NeuColors.outline,
+      return TextStyle(
+        color: NeuColors.onSurfaceVariant,
         decoration: TextDecoration.lineThrough,
-        decorationColor: NeuColors.outline,
+        decorationColor: NeuColors.onSurfaceVariant,
       );
     case addedMark:
       return const TextStyle(backgroundColor: Color(0x5534A853));

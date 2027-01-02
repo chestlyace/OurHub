@@ -180,7 +180,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
               if (_drag > 0)
                 Opacity(
                   opacity: (_drag / _replyDistance).clamp(0, 1),
-                  child: const Icon(Icons.reply, color: NeuColors.primary),
+                  child: Icon(Icons.reply, color: NeuColors.primary),
                 ),
               AnimatedContainer(
                 duration: _dragging
@@ -277,7 +277,7 @@ class _ActionList extends StatelessWidget {
                 ),
               _reaction(
                 onTap: onMore,
-                child: const Tooltip(
+                child: Tooltip(
                   message: 'More reactions',
                   child: Icon(Icons.add, color: NeuColors.onSurfaceVariant),
                 ),
@@ -322,11 +322,13 @@ class _ActionList extends StatelessWidget {
       );
 
   Widget _item(IconData icon, String label, VoidCallback onTap,
-          {Color color = NeuColors.onSurface}) =>
+          {Color? color}) =>
       ListTile(
         dense: true,
-        leading: Icon(icon, color: color, size: 20),
-        title: Text(label, style: AppTextStyles.bodyMd.copyWith(color: color)),
+        leading: Icon(icon, color: color ?? NeuColors.onSurface, size: 20),
+        title: Text(label,
+            style: AppTextStyles.bodyMd
+                .copyWith(color: color ?? NeuColors.onSurface)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onTap: onTap,
       );

@@ -8,6 +8,18 @@ Color favoriteColor(String? hex) {
   return value == null ? NeuColors.primary : Color(0xFF000000 | value);
 }
 
+/// The same color for text and icons. In the light theme it gets as dark as
+/// that needs, because most of the colors to choose from are pale.
+Color favoriteInk(String? hex) {
+  final color = favoriteColor(hex);
+  if (!NeuColors.isLight) return color;
+  var ink = HSLColor.fromColor(color);
+  while (ink.lightness > 0 && ink.toColor().computeLuminance() > 0.12) {
+    ink = ink.withLightness((ink.lightness - 0.02).clamp(0, 1));
+  }
+  return ink.toColor();
+}
+
 /// Someone's initial on the color they chose.
 class Avatar extends StatelessWidget {
   const Avatar({super.key, this.name, this.color, this.radius = 20});
@@ -21,9 +33,7 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = favoriteColor(color);
     final initial = (name ?? '').trim();
-    final ink = background.computeLuminance() > 0.35
-        ? NeuColors.background
-        : NeuColors.onSurface;
+    final ink = inkOn(background);
     return ExcludeSemantics(
       child: CircleAvatar(
         radius: radius,

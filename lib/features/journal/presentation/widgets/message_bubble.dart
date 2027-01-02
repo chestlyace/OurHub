@@ -13,7 +13,7 @@ import 'chat_photos.dart';
 import 'emoji_text.dart';
 import 'voice_note.dart';
 
-final _meta = AppTextStyles.labelCaps.copyWith(
+TextStyle get _meta => AppTextStyles.labelCaps.copyWith(
   fontSize: 11,
   fontWeight: FontWeight.w400,
   letterSpacing: 0,
@@ -37,9 +37,10 @@ class MessageBubble extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = favoriteColor(isMine
+    final favorite = isMine
         ? ref.watch(currentUserProvider.select((user) => user?.favoriteColor))
-        : message.authorColor);
+        : message.authorColor;
+    final color = favoriteInk(favorite);
     final mood = moods[message.mood];
     final hasMedia = message.imageRefs.isNotEmpty || message.voiceRef != null;
     final meta = _Meta(message: message, isMine: isMine);
@@ -108,7 +109,8 @@ class MessageBubble extends ConsumerWidget {
           decoration: BoxDecoration(
             color: isMine
                 ? Color.alphaBlend(
-                    color.withValues(alpha: 0.2), NeuColors.background)
+                    favoriteColor(favorite).withValues(alpha: 0.2),
+                    NeuColors.background)
                 : NeuColors.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(16),
           ),
@@ -122,8 +124,13 @@ class MessageBubble extends ConsumerWidget {
         if (message.sendError case final reason?)
           GestureDetector(
             onTap: onRetry,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Container(
+              margin: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: NeuColors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Text(
                 'Not sent. Tap to try again.\n$reason',
                 textAlign: TextAlign.end,
@@ -218,7 +225,7 @@ class _Quote extends ConsumerWidget {
     return QuotedMessage(
       // Further back than this device has loaded, or deleted.
       text: quoted == null ? 'Earlier message' : describe(quoted),
-      color: favoriteColor(quoted?.authorColor),
+      color: favoriteInk(quoted?.authorColor),
       onTap: onTap,
     );
   }

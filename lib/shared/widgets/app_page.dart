@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/providers/couple_provider.dart';
+import '../../features/wallpapers/presentation/wallpaper_backdrop.dart';
 import '../theme/app_theme.dart';
 import 'avatar.dart';
 import 'glass_nav_bar.dart';
@@ -32,6 +33,7 @@ class AppPage extends StatelessWidget {
     this.controller,
     this.isTab = true,
     this.right,
+    this.onBack,
   });
 
   final String title;
@@ -52,13 +54,16 @@ class AppPage extends StatelessWidget {
   /// for the tabs. Others show a way back.
   final bool isTab;
 
+  /// Where Back leads from a page opened by its address, if not home.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final tabsBelow = isTab && media.size.width < wideWindow;
     final bottom = media.padding.bottom + (tabsBelow ? GlassNavBar.height : 0);
-    return Scaffold(
-      backgroundColor: NeuColors.background,
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       body: LayoutBuilder(builder: (context, box) {
         final right = this.right;
         final two = right != null && box.maxWidth >= sideBySide;
@@ -111,6 +116,8 @@ class AppPage extends StatelessWidget {
         );
       }),
     );
+    // The main screens share the one behind the tabs.
+    return isTab ? page : WallpaperBackdrop(child: page);
   }
 
   Widget _header(BuildContext context, double side,
@@ -128,7 +135,7 @@ class AppPage extends StatelessWidget {
                   color: NeuColors.onSurface,
                   onPressed: () => context.canPop()
                       ? context.pop()
-                      : context.go('/home'),
+                      : (onBack ?? () => context.go('/home'))(),
                 ),
               Expanded(
                 child: Semantics(
@@ -197,7 +204,7 @@ class FloatingAdd extends StatelessWidget {
         onTap: onTap,
         size: 56,
         color: NeuColors.primary,
-        child: const Icon(Icons.add, color: NeuColors.onPrimary, size: 28),
+        child: Icon(Icons.add, color: NeuColors.onPrimary, size: 28),
       );
 }
 

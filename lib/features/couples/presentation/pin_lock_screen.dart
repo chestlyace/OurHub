@@ -159,7 +159,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           if (mounted) context.go('/pairing');
         });
       }
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: NeuColors.background,
         body: Center(
             child: CircularProgressIndicator(semanticsLabel: 'Loading')),
@@ -228,7 +228,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         couple.user.role == 'partner' &&
         ref.watch(_pinKnownProvider).valueOrNull == false;
     return [
-      const ExcludeSemantics(
+      ExcludeSemantics(
           child: Icon(Icons.lock, color: NeuColors.primary, size: 28)),
       const SizedBox(height: 8),
       Semantics(

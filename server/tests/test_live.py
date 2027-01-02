@@ -382,6 +382,7 @@ async def test_changes_in_every_area_reach_all_devices_once(client, listener):
         await heard("PUT", "/questions/today", ["question"], text="Mine")
         await heard("PATCH", "/couples/me/profile", ["couple"], name="Al", favorite_color="#fff")
         await heard("PATCH", "/couples/me/couple", ["couple"], accent_color="#000")
+        await heard("PATCH", "/wallpapers", ["wallpaper"], every="daily")
         for path in ("/journal/entries", "/journal/entries"):
             await heard("POST", path, [], text="Hi")
         assert await _areas(outsider, 0) == []

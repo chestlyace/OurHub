@@ -279,7 +279,7 @@ extension SpiritualTester on WidgetTester {
         ...overrides,
       ],
       child: MaterialApp(
-        theme: AppTheme.dark,
+        theme: AppTheme.current,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
